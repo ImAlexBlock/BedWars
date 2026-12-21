@@ -32,7 +32,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 
-import java.util.Arrays;
 
 public class Player19Listener implements Listener {
     @EventHandler
@@ -59,11 +58,8 @@ public class Player19Listener implements Listener {
             if (game.getOriginalOrInheritedDamageWhenPlayerIsNotInArena() && game.getStatus() == GameStatus.RUNNING
                     && !gPlayer.isSpectator) {
                 if (!GameCreator.isInArea(event.getTo(), game.getPos1(), game.getPos2())) {
-                    AttributeInstance armor = player.getAttribute(Attribute.GENERIC_ARMOR);
-                    AttributeInstance armorToughness = null;
-                    if (Arrays.stream(Attribute.values()).anyMatch(attribute -> "GENERIC_ARMOR_TOUGHNESS".equals(attribute.name()))) {
-                        armorToughness = player.getAttribute(Attribute.GENERIC_ARMOR_TOUGHNESS);
-                    }
+                    AttributeInstance armor = player.getAttribute(Attribute.ARMOR);
+                    AttributeInstance armorToughness = player.getAttribute(Attribute.ARMOR_TOUGHNESS);
                     if (armor == null) {
                         player.damage(5);
                     } else {

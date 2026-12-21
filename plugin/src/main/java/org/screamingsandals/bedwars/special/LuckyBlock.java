@@ -80,7 +80,7 @@ public class LuckyBlock extends SpecialItem implements org.screamingsandals.bedw
 
                     @Override
                     public void run() {
-                        TNTPrimed tnt = (TNTPrimed) placedLocation.getWorld().spawnEntity(placedLocation, EntityType.PRIMED_TNT);
+                        TNTPrimed tnt = (TNTPrimed) placedLocation.getWorld().spawnEntity(placedLocation, EntityType.TNT);
                         tnt.setFuseTicks(0);
                     }
                 }.runTaskLater(Main.getInstance(), 10L);

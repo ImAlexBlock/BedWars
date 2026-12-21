@@ -636,14 +636,14 @@ public class GameCreator {
                     }
                 }
                 try {
-                    player.spawnParticle(Particle.VILLAGER_HAPPY, t.bed.clone().add(0, 0, 0), 1);
-                    player.spawnParticle(Particle.VILLAGER_HAPPY, t.bed.clone().add(0, 0, 1), 1);
-                    player.spawnParticle(Particle.VILLAGER_HAPPY, t.bed.clone().add(1, 0, 0), 1);
-                    player.spawnParticle(Particle.VILLAGER_HAPPY, t.bed.clone().add(1, 0, 1), 1);
-                    player.spawnParticle(Particle.VILLAGER_HAPPY, t.bed.clone().add(0, 1, 0), 1);
-                    player.spawnParticle(Particle.VILLAGER_HAPPY, t.bed.clone().add(0, 1, 1), 1);
-                    player.spawnParticle(Particle.VILLAGER_HAPPY, t.bed.clone().add(1, 1, 0), 1);
-                    player.spawnParticle(Particle.VILLAGER_HAPPY,  t.bed.clone().add(1, 1, 1), 1);
+                    player.spawnParticle(Particle.HAPPY_VILLAGER, t.bed.clone().add(0, 0, 0), 1);
+                    player.spawnParticle(Particle.HAPPY_VILLAGER, t.bed.clone().add(0, 0, 1), 1);
+                    player.spawnParticle(Particle.HAPPY_VILLAGER, t.bed.clone().add(1, 0, 0), 1);
+                    player.spawnParticle(Particle.HAPPY_VILLAGER, t.bed.clone().add(1, 0, 1), 1);
+                    player.spawnParticle(Particle.HAPPY_VILLAGER, t.bed.clone().add(0, 1, 0), 1);
+                    player.spawnParticle(Particle.HAPPY_VILLAGER, t.bed.clone().add(0, 1, 1), 1);
+                    player.spawnParticle(Particle.HAPPY_VILLAGER, t.bed.clone().add(1, 1, 0), 1);
+                    player.spawnParticle(Particle.HAPPY_VILLAGER,  t.bed.clone().add(1, 1, 1), 1);
                 } catch (Throwable ignored) {
                     // why are you running sbw on 1.8.x?
                 }

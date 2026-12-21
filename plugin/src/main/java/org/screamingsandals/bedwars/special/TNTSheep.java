@@ -106,7 +106,7 @@ public class TNTSheep extends SpecialItem implements org.screamingsandals.bedwar
             .getTargetSelector();
         sheep.setTarget(target);
 
-        tnt = (TNTPrimed) loc.getWorld().spawnEntity(loc, EntityType.PRIMED_TNT);
+        tnt = (TNTPrimed) loc.getWorld().spawnEntity(loc, EntityType.TNT);
         tnt.setYield(damage);
         tnt.setFuseTicks(explosionTime);
         tnt.setIsIncendiary(false);

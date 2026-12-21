@@ -44,3 +44,18 @@ commands:
     usage: "/bw [subcommand]"
     aliases:
       - bedwars
+  bwqueue:
+    description: BedWars matchmaking and rating
+    usage: /bwqueue [leave|stats [player]|top|force]
+  bwskip:
+    description: Skip the queued match countdown and start immediately
+    usage: /bwskip
+  ac:
+    description: Send a message to global chat (in-game only)
+    usage: /ac <message>
+  shout:
+    description: Shout to everyone in your match (10s cooldown)
+    usage: /shout <message>
+permissions:
+  bwqueue.admin:
+    default: op

@@ -59,7 +59,7 @@ public class AutoIgniteableTNT extends SpecialItem implements org.screamingsanda
 
     @Override
     public void spawn(Location location) {
-        TNTPrimed tnt = (TNTPrimed) location.getWorld().spawnEntity(location, EntityType.PRIMED_TNT);
+        TNTPrimed tnt = (TNTPrimed) location.getWorld().spawnEntity(location, EntityType.TNT);
         Main.getInstance().registerEntityToGame(tnt, game);
         tnt.setYield(damage);
         tnt.setFuseTicks(explosionTime * 20);

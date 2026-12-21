@@ -45,9 +45,11 @@ import org.screamingsandals.bedwars.api.statistics.PlayerStatisticsManager;
 import org.screamingsandals.bedwars.api.utils.ColorChanger;
 import org.screamingsandals.bedwars.commands.*;
 import org.screamingsandals.bedwars.config.Configurator;
+import org.screamingsandals.bedwars.custom.MatchRuntime;
 import org.screamingsandals.bedwars.database.DatabaseManager;
 import org.screamingsandals.bedwars.game.Game;
 import org.screamingsandals.bedwars.game.GamePlayer;
+import org.screamingsandals.bedwars.game.MatchHooks;
 import org.screamingsandals.bedwars.game.ItemSpawnerType;
 import org.screamingsandals.bedwars.game.TeamColor;
 import org.screamingsandals.bedwars.holograms.LeaderboardHolograms;
@@ -111,6 +113,8 @@ public class Main extends JavaPlugin implements BedwarsAPI {
     private Metrics metrics;
     private Game selectedGame;
     private boolean preSelectGames;
+    private MatchRuntime matchRuntime;
+    private MatchHooks matchHooks;
 
     static {
         // ColorChanger list of materials
@@ -192,6 +196,17 @@ public class Main extends JavaPlugin implements BedwarsAPI {
 
     public static boolean isGameExists(String string) {
         return instance.games.containsKey(string);
+    }
+
+    public static MatchHooks getMatchHooks() {
+        return instance == null ? null : instance.matchHooks;
+    }
+
+    public static List<Game> getLoadedGames() {
+        if (instance == null) {
+            return new ArrayList<>();
+        }
+        return new ArrayList<>(instance.games.values());
     }
 
     public static void addGame(Game game) {
@@ -404,6 +419,8 @@ public class Main extends JavaPlugin implements BedwarsAPI {
 
         I18n.load(this, configurator.config.getString("locale"));
 
+        matchRuntime = new MatchRuntime(this);
+
         databaseManager = new DatabaseManager(configurator.config.getString("database.host"),
                 configurator.config.getInt("database.port"), configurator.config.getString("database.user"),
                 configurator.config.getString("database.password"), configurator.config.getString("database.db"),
@@ -614,6 +631,11 @@ public class Main extends JavaPlugin implements BedwarsAPI {
             tabManager = null; // fix tab is not disabled on /bw reload
         }
 
+        if (matchRuntime != null) {
+            matchRuntime.enable();
+            matchHooks = matchRuntime;
+        }
+
         if (Main.getConfigurator().config.getBoolean("update-checker.zero.console")
                 || Main.getConfigurator().config.getBoolean("update-checker.zero.oped-players")) {
             UpdateChecker.run();
@@ -640,6 +662,11 @@ public class Main extends JavaPlugin implements BedwarsAPI {
         isDisabling = true;
         if (signManager != null) {
             signManager.save();
+        }
+        matchHooks = null;
+        if (matchRuntime != null) {
+            matchRuntime.shutdown();
+            matchRuntime = null;
         }
         for (Game game : games.values()) {
             game.stop();
@@ -872,6 +899,11 @@ public class Main extends JavaPlugin implements BedwarsAPI {
         Game game = getPlayerGameProfile(player).getGame();
         if (game == null) {
             return null;
+        }
+
+        MatchHooks hooks = getMatchHooks();
+        if (hooks != null && hooks.handleStoreOpen(game, player, gameStore, null)) {
+            return BedwarsOpenShopEvent.Result.ALLOW;
         }
 
         BedwarsOpenShopEvent openShopEvent = new BedwarsOpenShopEvent(game, player, gameStore, null);

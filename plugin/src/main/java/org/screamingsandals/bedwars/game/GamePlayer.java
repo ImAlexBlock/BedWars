@@ -61,6 +61,10 @@ public class GamePlayer {
     }
 
     public void changeGame(Game game, boolean gameEndLeave) {
+        changeGame(game, gameEndLeave, false);
+    }
+
+    public void changeGame(Game game, boolean gameEndLeave, boolean managedJoin) {
         if (this.game != null && game == null) {
             this.game.internalLeavePlayer(this);
             this.game = null;
@@ -112,7 +116,7 @@ public class GamePlayer {
             this.isSpectator = false;
             this.mainLobbyUsed = false;
             this.temporaryTransitionSpectatorLockMovement = false;
-            this.game.internalJoinPlayer(this);
+            this.game.internalJoinPlayer(this, managedJoin);
             if (this.game != null) {
                 this.latestGame = this.game.getName();
             }
@@ -123,7 +127,7 @@ public class GamePlayer {
             this.temporaryTransitionSpectatorLockMovement = false;
             this.clean();
             this.mainLobbyUsed = false;
-            this.game.internalJoinPlayer(this);
+            this.game.internalJoinPlayer(this, managedJoin);
             if (this.game != null) {
                 this.latestGame = this.game.getName();
             }

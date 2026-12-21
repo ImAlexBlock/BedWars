@@ -20,6 +20,8 @@
 package org.screamingsandals.bedwars.utils;
 
 import org.bukkit.*;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Player;
@@ -58,31 +60,11 @@ public class FakeDeath {
             message = (String) ClassStorage.getMethod(component, ComponentAccessor.METHOD_GET_STRING.get()).invoke();
         } catch (Throwable ignored) {}
 
-        PlayerDeathEvent event;
-        try {
-            event = new PlayerDeathEvent(player, loot, player.getTotalExperience(), 0, message);
-        } catch (Throwable ignored) {
-            // Spigot 1.20.6: DamageSource is now required in constructor (we still depend on 1.16.5, so we use reflection)
-            try {
-                Class<?> dmgSourceClass = Class.forName("org.bukkit.damage.DamageSource");
+        DamageSource damageSource = ede != null
+                ? ede.getDamageSource()
+                : DamageSource.builder(DamageType.GENERIC_KILL).build();
 
-                Object damageSource;
-                if (ede != null) {
-                    damageSource = ClassStorage.getMethod(ede, "getDamageSource").invoke();
-                } else {
-                    Class<?> dmgType = Class.forName("org.bukkit.damage.DamageType");
-                    damageSource = ClassStorage.getMethod(ClassStorage.getMethod(dmgSourceClass, "builder", dmgType).invokeStatic(
-                            ClassStorage.getField(dmgType, "GENERIC_KILL")
-                    ), "build").invoke();
-                }
-
-                event = PlayerDeathEvent.class
-                        .getConstructor(Player.class, dmgSourceClass, List.class, int.class, int.class, String.class)
-                        .newInstance(player, damageSource, loot, player.getTotalExperience(), 0, message);
-            } catch (InstantiationException | IllegalAccessException | InvocationTargetException | NoSuchMethodException | ClassNotFoundException e) {
-                throw new RuntimeException(e);
-            }
-        }
+        PlayerDeathEvent event = new PlayerDeathEvent(player, damageSource, loot, player.getTotalExperience(), 0, message);
         Bukkit.getServer().getPluginManager().callEvent(event);
 
         for (org.bukkit.inventory.ItemStack stack : event.getDrops()) {

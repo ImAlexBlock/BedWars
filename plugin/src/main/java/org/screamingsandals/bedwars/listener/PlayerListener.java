@@ -119,6 +119,13 @@ public class PlayerListener implements Listener {
 
                     }
                     if (deathMessage != null) {
+                        MatchHooks messageHooks = Main.getMatchHooks();
+                        if (messageHooks != null) {
+                            String formatted = messageHooks.formatDeathMessage(game, victim, victim.getKiller(), deathMessage);
+                            if (formatted != null) {
+                                deathMessage = formatted;
+                            }
+                        }
                         final BedwarsPlayerDeathMessageSendEvent bpdmsEvent = new BedwarsPlayerDeathMessageSendEvent(victim, game, deathMessage);
                         Bukkit.getServer().getPluginManager().callEvent(bpdmsEvent);
                         if (!bpdmsEvent.isCancelled()) {
@@ -157,6 +164,10 @@ public class PlayerListener implements Listener {
                 BedwarsPlayerKilledEvent killedEvent = new BedwarsPlayerKilledEvent(game, victim,
                         Main.isPlayerInGame(killer) ? killer : null, drops);
                 Main.getInstance().getServer().getPluginManager().callEvent(killedEvent);
+                MatchHooks killedHooks = Main.getMatchHooks();
+                if (killedHooks != null) {
+                    killedHooks.onPlayerKilled(game, victim, killer, !isBed);
+                }
 
                 if (Main.isPlayerInGame(killer)) {
                     GamePlayer gKiller = Main.getPlayerGameProfile(killer);
@@ -395,6 +406,10 @@ public class PlayerListener implements Listener {
 
                 BedwarsPlayerRespawnedIngameEvent evt = new BedwarsPlayerRespawnedIngameEvent(game, team, gPlayer.player);
                 Bukkit.getPluginManager().callEvent(evt);
+                MatchHooks respawnHooks = Main.getMatchHooks();
+                if (respawnHooks != null) {
+                    respawnHooks.onPlayerRespawned(game, gPlayer.player);
+                }
             }
 
             if (Main.getVersionNumber() <= 108 && !Main.getConfigurator().config.getBoolean("allow-fake-death")) {

@@ -106,7 +106,7 @@ public class SpawnEffects {
                 player.getWorld().playEffect(player.getLocation(), particle, 1);
             }
         } else if (type.equalsIgnoreCase("Firework")) {
-            Firework firework = (Firework) player.getWorld().spawnEntity(player.getLocation(), EntityType.FIREWORK);
+            Firework firework = (Firework) player.getWorld().spawnEntity(player.getLocation(), EntityType.FIREWORK_ROCKET);
             FireworkMeta meta = firework.getFireworkMeta();
             int power = (int) effect.getOrDefault("power", 1);
             meta.setPower(power);

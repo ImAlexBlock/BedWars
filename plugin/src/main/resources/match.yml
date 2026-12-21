@@ -1,0 +1,18 @@
+rating:
+  initial: 1000
+  kill: 1
+  final-kill: 4
+  bed-break: 8
+  win: 20
+queue:
+  countdown-2: 180
+  countdown-4: 60
+  countdown-6: 30
+  countdown-8: 10
+  max-players: 8
+lobby:
+  server: lobby
+  channel: BungeeCord
+hud:
+  server-address: "§6§l何意味"
+  tablist: false

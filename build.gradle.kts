@@ -17,6 +17,7 @@ subprojects {
         mavenCentral()
         maven("https://repo.screamingsandals.org/public/")
         maven("https://repo.papermc.io/repository/maven-snapshots/")
+        maven("https://repo.papermc.io/repository/maven-public/")
         maven("https://repo.extendedclip.com/content/repositories/placeholderapi/")
         maven("https://repo.onarandombox.com/content/groups/public")
         maven("https://repo.citizensnpcs.co")
@@ -31,7 +32,7 @@ subprojects {
         "compileOnly"(rootProject.libs.paper)
     }
 
-    configureJavac(JavaVersion.VERSION_1_8)
+    configureJavac(JavaVersion.VERSION_25)
 
     val buildNumber = providers.environmentVariable("BUILD_NUMBER").orElse("dev")
 

@@ -6,7 +6,7 @@ simpleinventories = "1.0.6.20"
 mclogs-api = "3.0.1"
 
 # compileOnly libraries
-paper = "1.16.5-R0.1-SNAPSHOT"
+paper = "26.1.2.build.74-stable"
 parties-api = "3.2.6"
 perworldinventory-old = "1.11.5"
 perworldinventory-kt = "2.3.1"
@@ -36,7 +36,7 @@ simpleinventories = { group = "org.screamingsandals.simpleinventories", name = "
 mclogs-api = { group = "gs.mclo", name = "api", version.ref = "mclogs-api" }
 
 # compileOnly librarier
-paper = { group = "com.destroystokyo.paper", name = "paper-api", version.ref = "paper"}
+paper = { group = "io.papermc.paper", name = "paper-api", version.ref = "paper" }
 parties-api = { group = "com.alessiodp.parties", name = "parties-api", version.ref = "parties-api" }
 perworldinventory-old = { group = "me.gnat008", name = "perworldinventory", version.ref = "perworldinventory-old" }
 perworldinventory-kt = { group = "me.ebonjaeger", name = "perworldinventory-kt", version.ref = "perworldinventory-kt" }

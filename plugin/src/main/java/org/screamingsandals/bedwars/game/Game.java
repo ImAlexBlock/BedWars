@@ -767,6 +767,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                     BedwarsTargetBlockDestroyedEvent targetBlockDestroyed = new BedwarsTargetBlockDestroyedEvent(this,
                             broker, team);
                     Main.getInstance().getServer().getPluginManager().callEvent(targetBlockDestroyed);
+                    MatchHooks targetHooks = Main.getMatchHooks();
+                    if (targetHooks != null) {
+                        targetHooks.onTargetBlockDestroyed(this, broker, team.teamInfo);
+                    }
 
                     if (broker != null) {
                         if (Main.isPlayerStatisticsEnabled()) {
@@ -785,16 +789,22 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
     }
 
     public void internalJoinPlayer(GamePlayer gamePlayer) {
-        BedwarsPlayerJoinEvent joinEvent = new BedwarsPlayerJoinEvent(this, gamePlayer.player);
-        Main.getInstance().getServer().getPluginManager().callEvent(joinEvent);
+        internalJoinPlayer(gamePlayer, false);
+    }
 
-        if (joinEvent.isCancelled()) {
-            String message = joinEvent.getCancelMessage();
-            if (message != null && !message.equals("")) {
-                gamePlayer.player.sendMessage(message);
+    void internalJoinPlayer(GamePlayer gamePlayer, boolean managedJoin) {
+        if (!managedJoin) {
+            BedwarsPlayerJoinEvent joinEvent = new BedwarsPlayerJoinEvent(this, gamePlayer.player);
+            Main.getInstance().getServer().getPluginManager().callEvent(joinEvent);
+
+            if (joinEvent.isCancelled()) {
+                String message = joinEvent.getCancelMessage();
+                if (message != null && !message.equals("")) {
+                    gamePlayer.player.sendMessage(message);
+                }
+                gamePlayer.changeGame(null);
+                return;
             }
-            gamePlayer.changeGame(null);
-            return;
         }
 
         boolean isEmpty = players.isEmpty();
@@ -836,7 +846,7 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                 SpawnEffects.spawnEffect(Game.this, gamePlayer.player, "game-effects.lobbyjoin");
 
                 if (getOriginalOrInheritedJoinRandomTeamOnJoin()) {
-                    joinRandomTeam(gamePlayer);
+                    joinRandomTeam(gamePlayer, false, true, false, managedJoin);
                 }
 
                 if (getOriginalOrInheritedCompassEnabled()) {
@@ -905,6 +915,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
         BedwarsPlayerLeaveEvent playerLeaveEvent = new BedwarsPlayerLeaveEvent(this, gamePlayer.player,
                 getPlayerTeam(gamePlayer));
         Main.getInstance().getServer().getPluginManager().callEvent(playerLeaveEvent);
+        MatchHooks leaveHooks = Main.getMatchHooks();
+        if (leaveHooks != null) {
+            leaveHooks.onPlayerLeave(this, gamePlayer.player);
+        }
 
         if (!gamePlayer.isSpectator) {
             String message = i18nc("leave", customPrefix).replace("%name%", gamePlayer.player.getDisplayName())
@@ -988,6 +1002,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                 BedWarsPlayerLastLeaveEvent playerLastLeaveEvent = new BedWarsPlayerLastLeaveEvent(this, gamePlayer.player,
                         getPlayerTeam(gamePlayer));
                 Main.getInstance().getServer().getPluginManager().callEvent(playerLastLeaveEvent);
+                MatchHooks lastLeaveHooks = Main.getMatchHooks();
+                if (lastLeaveHooks != null) {
+                    lastLeaveHooks.onPlayerLastLeave(this, gamePlayer.player);
+                }
             }
 
             if (status != GameStatus.WAITING) {
@@ -1089,10 +1107,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
             }
 
             if (Main.getVersionNumber() >= 115) {
-                game.world.setGameRule((GameRule<Boolean>) GameRule.getByName(Version.isVersion(1, 21, 11) ? "immediate_respawn" : "doImmediateRespawn"), true);
+                game.world.setGameRule(GameRule.DO_IMMEDIATE_RESPAWN, true);
             }
             if (Version.isVersion(1, 21, 6) && Main.getConfigurator().config.getBoolean("disable-locator-bars-in-arena-worlds")) {
-                game.world.setGameRule((GameRule<Boolean>) GameRule.getByName(Version.isVersion(1, 21, 11) ? "locator_bar" : "locatorBar"), false);
+                game.world.setGameRule(GameRule.LOCATOR_BAR, false);
             }
 
             game.pos1 = MiscUtils.readLocationFromString(game.world, configMap.getString("pos1"));
@@ -1585,7 +1603,39 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
         }
 
         GamePlayer gPlayer = Main.getPlayerGameProfile(player);
+        MatchHooks hooks = Main.getMatchHooks();
+        if (hooks != null && hooks.denyExternalJoin(this, player)) {
+            return;
+        }
         gPlayer.changeGame(this);
+    }
+
+    /**
+     * Match-owned join: bypasses the public join/team gates, joins the arena and
+     * assigns the given team in one transaction.
+     */
+    public boolean joinToGameForMatch(Player player, org.screamingsandals.bedwars.api.Team team) {
+        if (status != GameStatus.WAITING || preparing) {
+            return false;
+        }
+        if (player == null || !player.isOnline() || Main.isPlayerInGame(player)) {
+            return false;
+        }
+        if (!(team instanceof Team)) {
+            return false;
+        }
+        GamePlayer gp = Main.getPlayerGameProfile(player);
+        gp.changeGame(this, false, true);
+        if (gp.getGame() != this) {
+            return false;
+        }
+        internalTeamJoin(gp, (Team) team, false, true, true);
+        CurrentTeam current = getPlayerTeam(gp);
+        if (current == null || current.teamInfo != team) {
+            gp.changeGame(null);
+            return false;
+        }
+        return true;
     }
 
     public void leaveFromGame(Player player) {
@@ -1637,7 +1687,14 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
         }
     }
 
-    private void internalTeamJoin(GamePlayer player, Team teamForJoin, boolean ignoreTeamSize, boolean addCosmetics) {
+    private void internalTeamJoin(GamePlayer player, Team teamForJoin, boolean ignoreTeamSize, boolean addCosmetics, boolean managed) {
+        if (!managed) {
+            MatchHooks hooks = Main.getMatchHooks();
+            if (hooks != null && hooks.denyTeamSelection(this, player.player)) {
+                return;
+            }
+        }
+
         CurrentTeam current = null;
         for (CurrentTeam t : teamsInGame) {
             if (t.teamInfo == teamForJoin) {
@@ -1647,11 +1704,13 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
         }
 
         CurrentTeam cur = getPlayerTeam(player);
-        BedwarsPlayerJoinTeamEvent event = new BedwarsPlayerJoinTeamEvent(current, player.player, this, cur);
-        Main.getInstance().getServer().getPluginManager().callEvent(event);
+        if (!managed) {
+            BedwarsPlayerJoinTeamEvent event = new BedwarsPlayerJoinTeamEvent(current, player.player, this, cur);
+            Main.getInstance().getServer().getPluginManager().callEvent(event);
 
-        if (event.isCancelled()) {
-            return;
+            if (event.isCancelled()) {
+                return;
+            }
         }
 
         if (current == null) {
@@ -1737,6 +1796,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
     }
 
     public void joinRandomTeam(GamePlayer player, boolean ignoreTeamSize, boolean addCosmetics, boolean onlyCurrentTeams) {
+        joinRandomTeam(player, ignoreTeamSize, addCosmetics, onlyCurrentTeams, false);
+    }
+
+    private void joinRandomTeam(GamePlayer player, boolean ignoreTeamSize, boolean addCosmetics, boolean onlyCurrentTeams, boolean managed) {
         Team teamForJoin = null;
         if (!onlyCurrentTeams && teamsInGame.size() < 2) {
             teamForJoin = getFirstTeamThatIsntInGame();
@@ -1767,7 +1830,7 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
             return;
         }
 
-        internalTeamJoin(player, teamForJoin, ignoreTeamSize, addCosmetics);
+        internalTeamJoin(player, teamForJoin, ignoreTeamSize, addCosmetics, managed);
     }
 
     public Location makeSpectator(GamePlayer gamePlayer, boolean leaveItem) {
@@ -1852,6 +1915,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
 
                 BedwarsPlayerRespawnedIngameEvent event = new BedwarsPlayerRespawnedIngameEvent(this, currentTeam, player);
                 Bukkit.getPluginManager().callEvent(event);
+                MatchHooks respawnHooks = Main.getMatchHooks();
+                if (respawnHooks != null) {
+                    respawnHooks.onPlayerRespawned(this, player);
+                }
             });
         }
     }
@@ -2293,15 +2360,19 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                     }
 
                     if (Main.getVersionNumber() >= 115 && !Main.getConfigurator().config.getBoolean("allow-fake-death")) {
-                        world.setGameRule((GameRule<Boolean>) GameRule.getByName(Version.isVersion(1, 21, 11) ? "immediate_respawn" : "doImmediateRespawn"), true);
+                        world.setGameRule(GameRule.DO_IMMEDIATE_RESPAWN, true);
                     }
                     if (Version.isVersion(1, 21, 6) && Main.getConfigurator().config.getBoolean("disable-locator-bars-in-arena-worlds")) {
-                        world.setGameRule((GameRule<Boolean>) GameRule.getByName(Version.isVersion(1, 21, 11) ? "locator_bar" : "locatorBar"), false);
+                        world.setGameRule(GameRule.LOCATOR_BAR, false);
                     }
                     preparing = false;
 
                     BedwarsGameStartedEvent startedEvent = new BedwarsGameStartedEvent(this);
                     Main.getInstance().getServer().getPluginManager().callEvent(startedEvent);
+                    MatchHooks startedHooks = Main.getMatchHooks();
+                    if (startedHooks != null) {
+                        startedHooks.onGameStarted(this);
+                    }
                     Main.getInstance().getServer().getPluginManager().callEvent(statusE);
                     updateScoreboard();
 
@@ -2332,6 +2403,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
 
                             BedwarsGameEndingEvent endingEvent = new BedwarsGameEndingEvent(this, null);
                             Bukkit.getPluginManager().callEvent(endingEvent);
+                            MatchHooks endingHooks = Main.getMatchHooks();
+                            if (endingHooks != null) {
+                                endingHooks.onGameEnding(this, endingEvent.getWinningTeam());
+                            }
                         } else {
                             CurrentTeam winner = null;
                             for (CurrentTeam t : teamsInGame) {
@@ -2421,6 +2496,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
 
                             BedwarsGameEndingEvent endingEvent = new BedwarsGameEndingEvent(this, winner);
                             Bukkit.getPluginManager().callEvent(endingEvent);
+                            MatchHooks endingHooks = Main.getMatchHooks();
+                            if (endingHooks != null) {
+                                endingHooks.onGameEnding(this, endingEvent.getWinningTeam());
+                            }
                         }
                         Main.getInstance().getServer().getPluginManager().callEvent(statusE);
                         tick.setNextCountdown(postGameWaiting);
@@ -2505,6 +2584,13 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                             }
 
                             ItemStack resource = resourceSpawnEvent.getResource();
+                            MatchHooks resourceHooks = Main.getMatchHooks();
+                            if (resourceHooks != null) {
+                                resource = resourceHooks.transformResource(this, spawner, resource);
+                                if (resource == null) {
+                                    continue;
+                                }
+                            }
 
                             resource.setAmount(spawner.nextMaxSpawn(resource.getAmount(), countdownHolograms.get(spawner)));
 
@@ -2517,6 +2603,9 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                                 }
                                 item.setPickupDelay(0);
                                 spawner.add(item);
+                                if (resourceHooks != null) {
+                                    resourceHooks.onResourceItemSpawned(this, item);
+                                }
                             }
                         }
                     }
@@ -2692,6 +2781,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
 
         BedwarsPostRebuildingEvent postRebuildingEvent = new BedwarsPostRebuildingEvent(this);
         Main.getInstance().getServer().getPluginManager().callEvent(postRebuildingEvent);
+        MatchHooks rebuildHooks = Main.getMatchHooks();
+        if (rebuildHooks != null) {
+            rebuildHooks.onPostRebuild(this);
+        }
 
         this.status = this.afterRebuild;
         this.countdown = -1;
@@ -2760,7 +2853,7 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
             playerGameProfile.player.closeInventory();
             for (Team team : teams) {
                 if (displayName.equals(team.name)) {
-                    internalTeamJoin(playerGameProfile, team, ignoreTeamSize, addCosmetics);
+                    internalTeamJoin(playerGameProfile, team, ignoreTeamSize, addCosmetics, false);
                     break;
                 }
             }
@@ -3026,7 +3119,7 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
         if (team instanceof Team) {
             if (status == GameStatus.WAITING || ignoreGameState) {
                 player.closeInventory();
-                internalTeamJoin(profile, (Team) team, ignoreTeamSize, addCosmetics);
+                internalTeamJoin(profile, (Team) team, ignoreTeamSize, addCosmetics, false);
             }
             return;
         }
