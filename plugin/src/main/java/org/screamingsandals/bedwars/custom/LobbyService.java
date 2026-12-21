@@ -54,6 +54,8 @@ public class LobbyService implements Listener {
     private static final String LOBBY_ITEM_MARKER = "lobby";
     private static final String PLAY_AGAIN_MARKER = "play_again";
     private static final int MAX_PLATFORM_BLOCKS = 4096;
+    /** PDC namespace written by the old BedWarsMatch plugin; kept so old items stay recognizable. */
+    private static final String LEGACY_KEY_NAMESPACE = "bedwarsmatch";
 
     private final MatchRuntime runtime;
     private final PluginSettings settings;
@@ -64,20 +66,18 @@ public class LobbyService implements Listener {
     public LobbyService(MatchRuntime runtime, PluginSettings settings) {
         this.runtime = runtime;
         this.settings = settings;
-        this.lobbyItemKey = new NamespacedKey(runtime.main(), "lobby_item");
-        this.playAgainKey = new NamespacedKey(runtime.main(), "play_again_item");
+        this.lobbyItemKey = new NamespacedKey(LEGACY_KEY_NAMESPACE, "lobby_item");
+        this.playAgainKey = new NamespacedKey(LEGACY_KEY_NAMESPACE, "play_again_item");
     }
 
     /** Removes blocks left by the old plugin-built waiting platform at y=200. */
     public void initialize() {
         int removed = 0;
-        java.util.Set<World> worlds = new java.util.LinkedHashSet<>();
-        for (Game game : runtime.loadedGames()) {
-            if (game != null && game.getGameWorld() != null) {
-                worlds.add(game.getGameWorld());
+        for (String worldName : MatchRuntime.LEGACY_ARENA_WORLDS) {
+            World world = Bukkit.getWorld(worldName);
+            if (world == null) {
+                continue;
             }
-        }
-        for (World world : worlds) {
             for (int x = -12; x <= 12; x++) {
                 for (int z = -12; z <= 12; z++) {
                     for (int y = LEGACY_WAITING_Y; y <= LEGACY_WAITING_Y + 3; y++) {

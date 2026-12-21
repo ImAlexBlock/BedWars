@@ -42,8 +42,8 @@ public class GeneratorSplit implements Listener {
     public GeneratorSplit(MatchRuntime runtime, ShopService shopService) {
         this.runtime = runtime;
         this.shopService = shopService;
-        this.generatorTeamKey = new NamespacedKey(runtime.main(), "generator_team");
-        this.generatorResourceKey = new NamespacedKey(runtime.main(), "generator_resource");
+        this.generatorTeamKey = new NamespacedKey("bedwarsmatch", "generator_team");
+        this.generatorResourceKey = new NamespacedKey("bedwarsmatch", "generator_resource");
     }
 
     public ItemStack prepareResource(MatchSession session, ItemSpawner spawner, ItemStack resource) {

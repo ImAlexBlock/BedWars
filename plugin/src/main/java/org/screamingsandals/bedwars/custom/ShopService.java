@@ -55,7 +55,7 @@ public class ShopService {
 
     public ShopService(MatchRuntime runtime, QuickBuyStore quickBuyStore) {
         this.runtime = runtime;
-        this.shopIdKey = new NamespacedKey(runtime.main(), "shop_id");
+        this.shopIdKey = new NamespacedKey("bedwarsmatch", "shop_id");
         this.quickBuyStore = quickBuyStore;
     }
 

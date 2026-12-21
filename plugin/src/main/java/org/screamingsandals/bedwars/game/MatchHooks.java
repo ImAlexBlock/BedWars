@@ -1,12 +1,10 @@
 package org.screamingsandals.bedwars.game;
 
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import org.screamingsandals.bedwars.api.RunningTeam;
-import org.screamingsandals.bedwars.api.game.GameStore;
 import org.screamingsandals.bedwars.api.game.ItemSpawner;
 
 /**
@@ -32,11 +30,7 @@ public interface MatchHooks {
 
     void onPlayerRespawned(Game game, Player player);
 
-    @Nullable String formatDeathMessage(Game game, Player victim, @Nullable Player killer, String fallback);
-
     void onPostRebuild(Game game);
-
-    boolean handleStoreOpen(Game game, Player player, GameStore store, @Nullable Entity npc);
 
     @Nullable ItemStack transformResource(Game game, ItemSpawner spawner, ItemStack stack);
 

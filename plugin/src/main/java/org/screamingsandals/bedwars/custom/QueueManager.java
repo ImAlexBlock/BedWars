@@ -66,6 +66,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
     }
 
     private final List<QueueGroup> queueGroups = new ArrayList<>();
+    private final Set<UUID> waitingPlacementDone = new HashSet<>();
     private final Map<String, MatchSession> activeMatches = new ConcurrentHashMap<>();
     private boolean arenasReady;
 
@@ -369,7 +370,8 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
                 }
                 lobby.giveLobbyItem(player);
                 if (group.waitingMap != null && !lobby.isAtWaitingPlatform(player, group.waitingMap)) {
-                    lobby.teleportToWaiting(player, group.waitingMap, false);
+                    boolean firstPlacement = waitingPlacementDone.add(player.getUniqueId());
+                    lobby.teleportToWaiting(player, group.waitingMap, firstPlacement);
                     lobby.giveLobbyItem(player);
                 }
             }
@@ -416,6 +418,26 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
             return game != null
                     && game.getStatus() == GameStatus.WAITING
                     && runtime.activeSession(game) == null;
+        } catch (Throwable throwable) {
+            return false;
+        }
+    }
+
+    private boolean arenaSupports(Game game, int n, TeamBalancer.Assignment assignment) {
+        if (game == null || assignment == null) {
+            return false;
+        }
+        try {
+            if (n < game.getMinPlayers() || n > game.getMaxPlayers()) {
+                return false;
+            }
+            Team red = MatchSession.findTeam(game, "Red");
+            Team blue = MatchSession.findTeam(game, "Blue");
+            if (red == null || blue == null) {
+                return false;
+            }
+            return assignment.getRed().size() <= red.getMaxPlayers()
+                    && assignment.getBlue().size() <= blue.getMaxPlayers();
         } catch (Throwable throwable) {
             return false;
         }
@@ -496,11 +518,13 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
                 Player player = Bukkit.getPlayer(id);
                 if (player == null || !player.isOnline()) {
                     it.remove();
+                    waitingPlacementDone.remove(id);
                     groupChanged = true;
                     continue;
                 }
                 if (runtime.gameOf(player) != null) {
                     it.remove();
+                    waitingPlacementDone.remove(id);
                     groupChanged = true;
                 }
             }
@@ -539,6 +563,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
             return false;
         }
         group.players.remove(id);
+        waitingPlacementDone.remove(id);
         if (group.players.isEmpty()) {
             queueGroups.remove(group);
         } else {
@@ -662,6 +687,13 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
             }
         }
 
+        List<TeamBalancer.Entry> entries = new ArrayList<>();
+        for (int i = 0; i < selected.size(); i++) {
+            UUID id = selected.get(i);
+            entries.add(new TeamBalancer.Entry(id, ratingStore.get(id).getRating(), i));
+        }
+        TeamBalancer.Assignment assignment = TeamBalancer.balance(entries);
+
         Game game = null;
         String mapName = null;
         String preferred = group.waitingMap;
@@ -680,7 +712,8 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
                     group.waitingMap = null;
                 } else if (status == GameStatus.WAITING
                         && runtime.activeSession(candidateGame) == null
-                        && isArenaAvailableForGroup(preferred, group)) {
+                        && isArenaAvailableForGroup(preferred, group)
+                        && arenaSupports(candidateGame, n, assignment)) {
                     game = candidateGame;
                     mapName = preferred;
                     releaseWeakArenaClaims(preferred, group);
@@ -715,7 +748,8 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
                     rotation.consume(candidateMap);
                     continue;
                 }
-                if (status == GameStatus.WAITING && runtime.activeSession(candidateGame) == null) {
+                if (status == GameStatus.WAITING && runtime.activeSession(candidateGame) == null
+                        && arenaSupports(candidateGame, n, assignment)) {
                     candidates.add(candidateMap);
                 }
                 // RUNNING / GAME_END_CELEBRATING / REBUILDING: skip without consuming the map.
@@ -762,16 +796,9 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         String gameKey = gameKey(game);
         for (UUID id : selected) {
             group.players.remove(id);
+            waitingPlacementDone.remove(id);
         }
 
-        List<TeamBalancer.Entry> entries = new ArrayList<>();
-        for (int i = 0; i < selected.size(); i++) {
-            UUID id = selected.get(i);
-            entries.add(new TeamBalancer.Entry(id, ratingStore.get(id).getRating(), i));
-        }
-        TeamBalancer.Assignment assignment = TeamBalancer.balance(entries);
-
-        List<Player> joined = new ArrayList<>();
         boolean joinFailed = false;
         try {
             for (Player player : players) {
@@ -781,15 +808,25 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
                     joinFailed = true;
                     break;
                 }
-                joined.add(player);
-                if (!game.getConnectedPlayers().contains(player)) {
-                    joinFailed = true;
-                    break;
+            }
+            List<Player> connected = game.getConnectedPlayers();
+            if (!joinFailed) {
+                for (Player player : players) {
+                    if (player == null || !connected.contains(player)) {
+                        joinFailed = true;
+                        break;
+                    }
                 }
-                RunningTeam actual = game.getTeamOfPlayer(player);
-                if (actual == null || !actual.getName().equals(target.getName())) {
-                    joinFailed = true;
-                    break;
+            }
+            if (!joinFailed) {
+                for (Player player : players) {
+                    UUID id = player.getUniqueId();
+                    Team target = assignment.getRed().contains(id) ? redTeam : blueTeam;
+                    RunningTeam actual = game.getTeamOfPlayer(player);
+                    if (actual == null || !actual.getName().equals(target.getName())) {
+                        joinFailed = true;
+                        break;
+                    }
                 }
             }
         } catch (RuntimeException ex) {
@@ -799,9 +836,9 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         }
 
         if (joinFailed) {
-            for (Player player : joined) {
+            for (Player player : players) {
                 try {
-                    if (game.getConnectedPlayers().contains(player)) {
+                    if (player != null && game.getConnectedPlayers().contains(player)) {
                         game.leaveFromGame(player);
                     }
                 } catch (RuntimeException ex) {
@@ -1281,6 +1318,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
             LobbyService lobby = runtime.lobbyService();
             if (lobby != null) {
                 if (group.waitingMap != null) {
+                    waitingPlacementDone.add(player.getUniqueId());
                     lobby.teleportToWaiting(player, group.waitingMap);
                 } else {
                     lobby.giveLobbyItem(player);
@@ -1375,6 +1413,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
             LobbyService lobby = runtime.lobbyService();
             if (lobby != null) {
                 if (group.waitingMap != null) {
+                    waitingPlacementDone.add(player.getUniqueId());
                     lobby.teleportToWaiting(player, group.waitingMap);
                 } else {
                     lobby.giveLobbyItem(player);
@@ -1390,6 +1429,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        waitingPlacementDone.remove(player.getUniqueId());
         ratingStore.setName(player.getUniqueId(), player.getName());
         ratingStore.save();
     }
@@ -1422,6 +1462,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         QueueGroup group = groupOf(player.getUniqueId());
         String mapName = group != null ? group.waitingMap : lobby.nextWaitingMap();
         if (mapName != null) {
+            waitingPlacementDone.add(player.getUniqueId());
             lobby.teleportToWaiting(player, mapName);
         } else {
             lobby.giveLobbyItem(player);

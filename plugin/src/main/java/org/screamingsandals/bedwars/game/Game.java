@@ -805,6 +805,11 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                 gamePlayer.changeGame(null);
                 return;
             }
+            MatchHooks gateHooks = Main.getMatchHooks();
+            if (gateHooks != null && gateHooks.denyExternalJoin(this, gamePlayer.player)) {
+                gamePlayer.changeGame(null);
+                return;
+            }
         }
 
         boolean isEmpty = players.isEmpty();
@@ -845,8 +850,8 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                 gamePlayer.invClean(); // temp fix for inventory issues?
                 SpawnEffects.spawnEffect(Game.this, gamePlayer.player, "game-effects.lobbyjoin");
 
-                if (getOriginalOrInheritedJoinRandomTeamOnJoin()) {
-                    joinRandomTeam(gamePlayer, false, true, false, managedJoin);
+                if (!managedJoin && getOriginalOrInheritedJoinRandomTeamOnJoin()) {
+                    joinRandomTeam(gamePlayer, false, true, false);
                 }
 
                 if (getOriginalOrInheritedCompassEnabled()) {
@@ -1796,10 +1801,6 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
     }
 
     public void joinRandomTeam(GamePlayer player, boolean ignoreTeamSize, boolean addCosmetics, boolean onlyCurrentTeams) {
-        joinRandomTeam(player, ignoreTeamSize, addCosmetics, onlyCurrentTeams, false);
-    }
-
-    private void joinRandomTeam(GamePlayer player, boolean ignoreTeamSize, boolean addCosmetics, boolean onlyCurrentTeams, boolean managed) {
         Team teamForJoin = null;
         if (!onlyCurrentTeams && teamsInGame.size() < 2) {
             teamForJoin = getFirstTeamThatIsntInGame();
@@ -1830,7 +1831,7 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
             return;
         }
 
-        internalTeamJoin(player, teamForJoin, ignoreTeamSize, addCosmetics, managed);
+        internalTeamJoin(player, teamForJoin, ignoreTeamSize, addCosmetics, false);
     }
 
     public Location makeSpectator(GamePlayer gamePlayer, boolean leaveItem) {

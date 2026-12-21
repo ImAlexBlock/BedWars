@@ -419,7 +419,9 @@ public class Main extends JavaPlugin implements BedwarsAPI {
 
         I18n.load(this, configurator.config.getString("locale"));
 
-        matchRuntime = new MatchRuntime(this);
+        if (matchRuntime == null) {
+            matchRuntime = new MatchRuntime(this);
+        }
 
         databaseManager = new DatabaseManager(configurator.config.getString("database.host"),
                 configurator.config.getInt("database.port"), configurator.config.getString("database.user"),
@@ -666,7 +668,6 @@ public class Main extends JavaPlugin implements BedwarsAPI {
         matchHooks = null;
         if (matchRuntime != null) {
             matchRuntime.shutdown();
-            matchRuntime = null;
         }
         for (Game game : games.values()) {
             game.stop();
@@ -899,11 +900,6 @@ public class Main extends JavaPlugin implements BedwarsAPI {
         Game game = getPlayerGameProfile(player).getGame();
         if (game == null) {
             return null;
-        }
-
-        MatchHooks hooks = getMatchHooks();
-        if (hooks != null && hooks.handleStoreOpen(game, player, gameStore, null)) {
-            return BedwarsOpenShopEvent.Result.ALLOW;
         }
 
         BedwarsOpenShopEvent openShopEvent = new BedwarsOpenShopEvent(game, player, gameStore, null);

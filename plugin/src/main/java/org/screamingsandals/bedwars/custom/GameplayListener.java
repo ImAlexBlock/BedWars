@@ -71,6 +71,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.screamingsandals.bedwars.api.Region;
 import org.screamingsandals.bedwars.api.RunningTeam;
+import org.screamingsandals.bedwars.api.events.BedwarsOpenShopEvent;
+import org.screamingsandals.bedwars.api.events.BedwarsPlayerDeathMessageSendEvent;
 import org.screamingsandals.bedwars.game.Game;
 import org.screamingsandals.bedwars.api.game.GameStore;
 
@@ -211,18 +213,27 @@ public class GameplayListener implements Listener {
     // Shop entry and match lifecycle
     // ------------------------------------------------------------------
 
-    public boolean handleStoreOpen(Game game, Player player, GameStore store) {
+    @EventHandler
+    public void onOpenShop(BedwarsOpenShopEvent event) {
+        Player player = event.getPlayer();
+        if (!(event.getGame() instanceof Game game)) {
+            return;
+        }
         MatchSession session = runtime.activeSession(game);
         if (session == null) {
-            return ShopService.isGameEnding(game);
+            if (ShopService.isGameEnding(game)) {
+                event.setCancelled(true);
+            }
+            return;
         }
         if (player == null || !session.hasPlayer(player.getUniqueId())) {
-            return false;
+            return;
         }
+        event.setCancelled(true);
         if (ShopService.isMatchEnding(session) || ShopService.isGameEnding(game)) {
-            return true;
+            return;
         }
-        String storeName = store == null ? null : store.getShopCustomName();
+        String storeName = event.getStore() == null ? null : event.getStore().getShopCustomName();
         boolean openUpgrades = "团队升级".equals(storeName);
         Bukkit.getScheduler().runTask(runtime.main(), () -> {
             if (!player.isOnline()) {
@@ -240,7 +251,6 @@ public class GameplayListener implements Listener {
                 shopMenu.open(player, ShopCatalog.Category.QUICK_BUY);
             }
         });
-        return true;
     }
 
     @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST)
@@ -367,22 +377,25 @@ public class GameplayListener implements Listener {
         footstepTracker.clear(victim.getUniqueId());
     }
 
-    public String formatDeathMessage(Game game, Player victim, Player killer, String fallback) {
-        if (victim == null) {
-            return fallback;
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
+    public void onDeathMessage(BedwarsPlayerDeathMessageSendEvent event) {
+        Player victim = event.getVictim();
+        if (victim == null || !(event.getGame() instanceof Game game)) {
+            return;
         }
         MatchSession session = runtime.activeSession(game);
         if (session == null) {
-            return fallback;
+            return;
         }
-        Player resolvedKiller = session.recentKiller(victim);
+        Player killer = session.recentKiller(victim);
         String victimName = teamColor(session, victim) + victim.getName();
-        if (resolvedKiller == null) {
-            return Messages.fmt(Messages.DEATH_SELF, "%victim%", victimName);
+        if (killer == null) {
+            event.setMessage(Messages.fmt(Messages.DEATH_SELF, "%victim%", victimName));
+        } else {
+            String killerName = teamColor(session, killer) + killer.getName();
+            event.setMessage(Messages.fmt(Messages.DEATH_KILLED,
+                    "%killer%", killerName, "%victim%", victimName));
         }
-        String killerName = teamColor(session, resolvedKiller) + resolvedKiller.getName();
-        return Messages.fmt(Messages.DEATH_KILLED,
-                "%killer%", killerName, "%victim%", victimName);
     }
 
     private static String teamColor(MatchSession session, Player player) {

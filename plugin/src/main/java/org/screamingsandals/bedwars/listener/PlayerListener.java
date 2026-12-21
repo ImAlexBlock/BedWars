@@ -119,13 +119,6 @@ public class PlayerListener implements Listener {
 
                     }
                     if (deathMessage != null) {
-                        MatchHooks messageHooks = Main.getMatchHooks();
-                        if (messageHooks != null) {
-                            String formatted = messageHooks.formatDeathMessage(game, victim, victim.getKiller(), deathMessage);
-                            if (formatted != null) {
-                                deathMessage = formatted;
-                            }
-                        }
                         final BedwarsPlayerDeathMessageSendEvent bpdmsEvent = new BedwarsPlayerDeathMessageSendEvent(victim, game, deathMessage);
                         Bukkit.getServer().getPluginManager().callEvent(bpdmsEvent);
                         if (!bpdmsEvent.isCancelled()) {

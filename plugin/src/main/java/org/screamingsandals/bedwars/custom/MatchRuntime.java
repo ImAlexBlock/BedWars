@@ -7,7 +7,6 @@ import org.bukkit.World;
 import org.bukkit.WorldCreator;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -16,7 +15,6 @@ import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.Nullable;
 import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.RunningTeam;
-import org.screamingsandals.bedwars.api.game.GameStore;
 import org.screamingsandals.bedwars.api.game.ItemSpawner;
 import org.screamingsandals.bedwars.game.Game;
 import org.screamingsandals.bedwars.game.MatchHooks;
@@ -38,6 +36,11 @@ import java.util.logging.Logger;
  * calls coming from the game lifecycle.
  */
 public class MatchRuntime implements MatchHooks {
+
+    /** Worlds whose old plugin-built waiting platform at y=200 may still need cleanup. */
+    static final String[] LEGACY_ARENA_WORLDS = {
+            "bw_cryptic", "bw_frost", "bw_gardens", "bw_lions_temple", "bw_picnic", "bw_ruins"
+    };
 
     private final Main main;
     private final Logger logger;
@@ -164,7 +167,10 @@ public class MatchRuntime implements MatchHooks {
         weatherLock = new WeatherLock(this);
         main.getServer().getPluginManager().registerEvents(weatherLock, main);
 
-        queueManager = new QueueManager(this, ratingStore, settings);
+        queueManager = queueManager == null
+                ? new QueueManager(this, ratingStore, settings)
+                : queueManager;
+        queueManager.setArenasReady(false);
         main.getServer().getPluginManager().registerEvents(queueManager, main);
         bindCommand("bwqueue", queueManager, queueManager);
         bindCommand("bwskip", queueManager, queueManager);
@@ -372,21 +378,15 @@ public class MatchRuntime implements MatchHooks {
     private void loadArenaWorlds() {
         File arenasFolder = new File(main.getDataFolder(), "arenas");
         Set<String> worldNames = new LinkedHashSet<>();
-        File[] files = arenasFolder.listFiles();
-        if (files != null) {
-            for (File file : files) {
-                if (!file.isFile() || !file.getName().endsWith(".yml")) {
-                    continue;
+        for (File file : listArenaFiles(arenasFolder)) {
+            try {
+                YamlConfiguration arenaConfig = YamlConfiguration.loadConfiguration(file);
+                String worldName = arenaConfig.getString("world");
+                if (worldName != null && !worldName.isBlank()) {
+                    worldNames.add(worldName);
                 }
-                try {
-                    YamlConfiguration arenaConfig = YamlConfiguration.loadConfiguration(file);
-                    String worldName = arenaConfig.getString("world");
-                    if (worldName != null && !worldName.isBlank()) {
-                        worldNames.add(worldName);
-                    }
-                } catch (Throwable throwable) {
-                    logger.warning("Could not read arena file '" + file.getName() + "': " + throwable);
-                }
+            } catch (Throwable throwable) {
+                logger.warning("Could not read arena file '" + file.getName() + "': " + throwable);
             }
         }
         File container = Bukkit.getWorldContainer();
@@ -413,6 +413,27 @@ public class MatchRuntime implements MatchHooks {
             }
         }
         applyLoadedGameWorldSettings();
+    }
+
+    /** Arena definitions may live in subdirectories, mirroring upstream's recursive load. */
+    private List<File> listArenaFiles(File folder) {
+        List<File> result = new ArrayList<>();
+        collectArenaFiles(folder, result);
+        return result;
+    }
+
+    private void collectArenaFiles(File folder, List<File> result) {
+        File[] entries = folder == null ? null : folder.listFiles();
+        if (entries == null) {
+            return;
+        }
+        for (File entry : entries) {
+            if (entry.isDirectory()) {
+                collectArenaFiles(entry, result);
+            } else if (entry.isFile() && entry.getName().endsWith(".yml")) {
+                result.add(entry);
+            }
+        }
     }
 
     private void applyLoadedGameWorldSettings() {
@@ -462,9 +483,22 @@ public class MatchRuntime implements MatchHooks {
             if (game == null || game.getName() == null) {
                 continue;
             }
-            if (MatchSession.findTeam(game, "Red") != null && MatchSession.findTeam(game, "Blue") != null) {
-                names.add(game.getName());
+            if (MatchSession.findTeam(game, "Red") == null || MatchSession.findTeam(game, "Blue") == null) {
+                logger.warning("Arena '" + game.getName() + "' is missing Red/Blue teams; excluded from matchmaking.");
+                continue;
             }
+            if (game.getTeams().size() != 2) {
+                logger.warning("Arena '" + game.getName() + "' has " + game.getTeams().size()
+                        + " teams; matchmaking requires exactly Red and Blue.");
+                continue;
+            }
+            if (game.getMinPlayers() > 2 || game.getMaxPlayers() < 2) {
+                logger.warning("Arena '" + game.getName() + "' cannot host a 2-player match (min "
+                        + game.getMinPlayers() + ", max " + game.getMaxPlayers()
+                        + "); excluded from matchmaking.");
+                continue;
+            }
+            names.add(game.getName());
         }
         names.sort(String.CASE_INSENSITIVE_ORDER);
         if (names.isEmpty()) {
@@ -557,6 +591,9 @@ public class MatchRuntime implements MatchHooks {
         if (gameplayListener != null) {
             gameplayListener.cleanupGame(game);
         }
+        if (lobbyService != null && player != null) {
+            lobbyService.scheduleWaitingReturn(player);
+        }
     }
 
     @Override
@@ -567,16 +604,6 @@ public class MatchRuntime implements MatchHooks {
     }
 
     @Override
-    @Nullable
-    public String formatDeathMessage(Game game, Player victim, @Nullable Player killer, String fallback) {
-        if (gameplayListener == null) {
-            return fallback;
-        }
-        String formatted = gameplayListener.formatDeathMessage(game, victim, killer, fallback);
-        return formatted == null ? fallback : formatted;
-    }
-
-    @Override
     public void onPostRebuild(Game game) {
         if (queueManager != null) {
             queueManager.handlePostRebuild(game);
@@ -584,11 +611,6 @@ public class MatchRuntime implements MatchHooks {
         if (gameplayListener != null) {
             gameplayListener.cleanupGame(game);
         }
-    }
-
-    @Override
-    public boolean handleStoreOpen(Game game, Player player, GameStore store, @Nullable Entity npc) {
-        return gameplayListener != null && gameplayListener.handleStoreOpen(game, player, store);
     }
 
     @Override

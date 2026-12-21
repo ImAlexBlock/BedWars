@@ -28,7 +28,6 @@ import org.screamingsandals.bedwars.api.events.BedwarsOpenShopEvent;
 import org.screamingsandals.bedwars.api.events.BedwarsOpenShopEvent.Result;
 import org.screamingsandals.bedwars.game.Game;
 import org.screamingsandals.bedwars.game.GamePlayer;
-import org.screamingsandals.bedwars.game.MatchHooks;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -66,10 +65,6 @@ public class VillagerListener implements Listener {
     }
 
     public void open(GameStore store, PlayerInteractEntityEvent event, Game game) {
-        MatchHooks hooks = Main.getMatchHooks();
-        if (hooks != null && hooks.handleStoreOpen(game, event.getPlayer(), store, event.getRightClicked())) {
-            return;
-        }
         BedwarsOpenShopEvent openShopEvent = new BedwarsOpenShopEvent(game,
                 event.getPlayer(), store, event.getRightClicked());
 
