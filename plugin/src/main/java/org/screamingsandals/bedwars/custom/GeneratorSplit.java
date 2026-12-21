@@ -2,6 +2,7 @@ package org.screamingsandals.bedwars.custom;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
@@ -13,9 +14,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.util.BoundingBox;
 import org.screamingsandals.bedwars.api.game.ItemSpawner;
 
 import java.util.Map;
@@ -31,6 +32,9 @@ public class GeneratorSplit implements Listener {
     // bounding box by (1.0, 0.5, 1.0) before testing item overlap.
     private static final double PICKUP_REACH_HORIZONTAL = 1.0;
     private static final double PICKUP_REACH_VERTICAL = 0.5;
+    /** Teammates within this radius of the dropped item receive a copy. */
+    private static final double SHARE_RADIUS_HORIZONTAL = 2.5;
+    private static final double SHARE_RADIUS_VERTICAL = 2.0;
     /** Keep spawned resources visible before they can be collected. */
     private static final int SPAWN_VISIBLE_TICKS = 10;
 
@@ -125,6 +129,56 @@ public class GeneratorSplit implements Listener {
         }
     }
 
+    /**
+     * Vanilla lets whichever player is processed first take the item. For team
+     * generator drops redirect the pickup to the nearest player who actually
+     * has inventory space, so a farther player cannot steal it from a closer one
+     * (and a full nearest player never blocks the pickup).
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPickupArbitrate(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player picker)) {
+            return;
+        }
+        Item item = event.getItem();
+        if (item == null || !isGeneratorItem(item)) {
+            return;
+        }
+        if (markerOf(item) == null) {
+            return;
+        }
+        World world = item.getWorld();
+        if (world == null) {
+            return;
+        }
+        Location itemLocation = item.getLocation();
+        ItemStack stack = item.getItemStack();
+        Player nearest = null;
+        double nearestDistance = Double.MAX_VALUE;
+        for (Player candidate : world.getPlayers()) {
+            if (!candidate.isOnline() || candidate.isDead()) {
+                continue;
+            }
+            if (candidate.getGameMode() == GameMode.SPECTATOR || !candidate.getCanPickupItems()) {
+                continue;
+            }
+            if (!inPickupReach(candidate, item)) {
+                continue;
+            }
+            if (!canPickUpSome(candidate, stack)) {
+                continue;
+            }
+            double distance = candidate.getLocation().distanceSquared(itemLocation);
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = candidate;
+            }
+        }
+        if (nearest != null && !nearest.getUniqueId().equals(picker.getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent event) {
         if (!(event.getEntity() instanceof Player player)) {
@@ -139,9 +193,11 @@ public class GeneratorSplit implements Listener {
             return;
         }
         ItemStack stack = item.getItemStack();
-        // Bukkit trims the stack to the amount the picker can hold before firing this event.
+        // Paper trims the stack to what the picker can hold before firing the event;
+        // the original ground stack is the trimmed amount plus the remainder.
         int picked = stack.getAmount();
-        if (picked <= 0) {
+        int total = picked + Math.max(0, event.getRemaining());
+        if (picked <= 0 || total <= 0) {
             return;
         }
 
@@ -149,7 +205,7 @@ public class GeneratorSplit implements Listener {
         if (session == null || !teamKey.equals(session.teamKey(player))) {
             return;
         }
-        BoundingBox itemBox = item.getBoundingBox().clone();
+        Location center = item.getLocation();
         World pickupWorld = item.getWorld();
         Material type = stack.getType();
         for (UUID id : session.roster) {
@@ -170,13 +226,37 @@ public class GeneratorSplit implements Listener {
                     || teammate.getGameMode() == GameMode.SPECTATOR) {
                 continue;
             }
-            if (!teammate.getBoundingBox()
-                    .expand(PICKUP_REACH_HORIZONTAL, PICKUP_REACH_VERTICAL, PICKUP_REACH_HORIZONTAL)
-                    .overlaps(itemBox)) {
+            double dx = teammate.getX() - center.getX();
+            double dy = teammate.getY() - center.getY();
+            double dz = teammate.getZ() - center.getZ();
+            if (Math.abs(dy) > SHARE_RADIUS_VERTICAL
+                    || dx * dx + dz * dz > SHARE_RADIUS_HORIZONTAL * SHARE_RADIUS_HORIZONTAL) {
                 continue;
             }
-            giveOrDrop(teammate, new ItemStack(type, picked));
+            giveOrDrop(teammate, new ItemStack(type, total));
         }
+    }
+
+    private boolean inPickupReach(Player player, Item item) {
+        return player.getBoundingBox()
+                .expand(PICKUP_REACH_HORIZONTAL, PICKUP_REACH_VERTICAL, PICKUP_REACH_HORIZONTAL)
+                .overlaps(item.getBoundingBox());
+    }
+
+    private boolean canPickUpSome(Player player, ItemStack stack) {
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            return true;
+        }
+        PlayerInventory inventory = player.getInventory();
+        for (ItemStack slot : inventory.getStorageContents()) {
+            if (slot == null || slot.getType().isAir()) {
+                return true;
+            }
+            if (slot.isSimilar(stack) && slot.getAmount() < slot.getMaxStackSize()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String resolveTeam(Item item) {
