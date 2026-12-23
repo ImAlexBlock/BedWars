@@ -50,6 +50,9 @@ commands:
   bwskip:
     description: Skip the queued match countdown and start immediately
     usage: /bwskip
+  bwstop:
+    description: End the current admin test match
+    usage: /bwstop
   ac:
     description: Send a message to global chat (in-game only)
     usage: /ac <message>

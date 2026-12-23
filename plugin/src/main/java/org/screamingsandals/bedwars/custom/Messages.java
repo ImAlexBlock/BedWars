@@ -53,6 +53,10 @@ public final class Messages {
     public static final String FORCE_STARTED = "§b[起床战争] §a已强制开始对局。";
     public static final String FORCE_DEFERRED = "§b[起床战争] §e无法立即开始（竞技场忙碌或尚未就绪），稍后将自动重试。";
     public static final String FORCE_FAILED = "§b[起床战争] §c对局启动失败，玩家已返回队列。";
+    public static final String STOP_NO_PERMISSION = "§b[起床战争] §c你没有权限使用 /bwstop。";
+    public static final String STOP_ONLY_PLAYERS = "§b[起床战争] §c只有对局中的玩家可以使用 /bwstop。";
+    public static final String STOP_NOT_IN_MATCH = "§b[起床战争] §c你当前不在对局中。";
+    public static final String MATCH_STOPPED = "§b[起床战争] §e管理员已结束当前对局。";
 
     public static final String LOBBY_TELEPORT_FAILED = "§c等待大厅未加载，无法传送。";
     public static final String LOBBY_TRANSFER_DISABLED = "§c大厅服务器未配置，无法返回大厅。";

@@ -250,6 +250,21 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         return null;
     }
 
+    /** A one-player group is eligible for a solo test start only when that player is an admin. */
+    private boolean isSoloAdminGroup(QueueGroup group) {
+        if (group == null || group.players.size() != 1) {
+            return false;
+        }
+        UUID id = group.players.iterator().next();
+        Player player = Bukkit.getPlayer(id);
+        return player != null && player.isOnline() && player.hasPermission("bwqueue.admin");
+    }
+
+    public boolean isSoloTest(Game game) {
+        MatchSession session = activeSession(game);
+        return session != null && session.soloTest;
+    }
+
     // ------------------------------------------------------------------
     // Queue tick and countdown state machine
     // ------------------------------------------------------------------
@@ -268,7 +283,8 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
     }
 
     private void tickGroup(QueueGroup group) {
-        if (group.players.size() < 2) {
+        boolean soloPending = group.pendingStartCount > 0 && isSoloAdminGroup(group);
+        if (group.players.size() < 2 && !soloPending) {
             boolean hadTimer = group.countdown >= 0 || group.pendingStartCount >= 0;
             group.clearTimers();
             if (hadTimer) {
@@ -423,12 +439,13 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         }
     }
 
-    private boolean arenaSupports(Game game, int n, TeamBalancer.Assignment assignment) {
+    private boolean arenaSupports(Game game, int n, TeamBalancer.Assignment assignment, boolean allowSolo) {
         if (game == null || assignment == null) {
             return false;
         }
         try {
-            if (n < game.getMinPlayers() || n > game.getMaxPlayers()) {
+            if (n < 1 || (!allowSolo && n < 2) || (!allowSolo && n < game.getMinPlayers())
+                    || n > game.getMaxPlayers()) {
                 return false;
             }
             Team red = MatchSession.findTeam(game, "Red");
@@ -624,7 +641,8 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         if (group == null || group.players.isEmpty()) {
             return;
         }
-        if (group.players.size() < 2) {
+        boolean soloPending = group.pendingStartCount > 0 && isSoloAdminGroup(group);
+        if (group.players.size() < 2 && !soloPending) {
             boolean hadTimer = group.countdown >= 0 || group.pendingStartCount >= 0;
             group.clearTimers();
             if (hadTimer) {
@@ -657,7 +675,8 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
             return StartOutcome.WAIT;
         }
         purgeUnavailableFromQueue(false);
-        if (group == null || group.players.size() < n || n < 2) {
+        boolean solo = n == 1 && isSoloAdminGroup(group);
+        if (group == null || group.players.size() < n || (n < 2 && !solo)) {
             return StartOutcome.FAILED;
         }
 
@@ -713,7 +732,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
                 } else if (status == GameStatus.WAITING
                         && runtime.activeSession(candidateGame) == null
                         && isArenaAvailableForGroup(preferred, group)
-                        && arenaSupports(candidateGame, n, assignment)) {
+                        && arenaSupports(candidateGame, n, assignment, solo)) {
                     game = candidateGame;
                     mapName = preferred;
                     releaseWeakArenaClaims(preferred, group);
@@ -749,7 +768,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
                     continue;
                 }
                 if (status == GameStatus.WAITING && runtime.activeSession(candidateGame) == null
-                        && arenaSupports(candidateGame, n, assignment)) {
+                        && arenaSupports(candidateGame, n, assignment, solo)) {
                     candidates.add(candidateMap);
                 }
                 // RUNNING / GAME_END_CELEBRATING / REBUILDING: skip without consuming the map.
@@ -864,7 +883,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         rotation.consume(mapName);
 
         MatchSession match = new MatchSession(
-                game, mapName, selected, assignment.getRed(), assignment.getBlue());
+                game, mapName, selected, assignment.getRed(), assignment.getBlue(), solo);
         activeMatches.put(gameKey, match);
         group.clearTimers();
         group.waitingMap = null;
@@ -926,7 +945,7 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
     }
 
     private void announceMatchStart(MatchSession match) {
-        String mode = match.red.size() + "v" + match.blue.size();
+        String mode = match.soloTest ? "单人测试" : match.red.size() + "v" + match.blue.size();
         String redLine = rosterLine(match.red);
         String blueLine = rosterLine(match.blue);
         broadcast(Messages.fmt(
@@ -995,7 +1014,8 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (command.getName().equalsIgnoreCase("bwskip")) {
+        if (command.getName().equalsIgnoreCase("bwskip")
+                || command.getName().equalsIgnoreCase("bwstop")) {
             return List.of();
         }
         if (!command.getName().equalsIgnoreCase("bwqueue")) {
@@ -1021,6 +1041,10 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("bwstop")) {
+            handleStopCommand(sender);
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("bwskip")) {
             handleSkipCommand(sender);
             return true;
@@ -1147,6 +1171,46 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         handleAdminStart(sender, Messages.FORCE_NO_PERMISSION, Messages.FORCE_STARTED);
     }
 
+    private void handleStopCommand(CommandSender sender) {
+        if (!sender.hasPermission("bwqueue.admin")) {
+            sender.sendMessage(Messages.STOP_NO_PERMISSION);
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(Messages.STOP_ONLY_PLAYERS);
+            return;
+        }
+        Game game = runtime.gameOf(player);
+        MatchSession active = game == null ? null : activeSession(game);
+        if (active == null || !active.roster.contains(player.getUniqueId())) {
+            player.sendMessage(Messages.STOP_NOT_IN_MATCH);
+            return;
+        }
+        logOnly(Messages.MATCH_STOPPED);
+        for (UUID id : new ArrayList<>(active.roster)) {
+            Player target = Bukkit.getPlayer(id);
+            if (target != null && target.isOnline()) {
+                target.sendMessage(Messages.MATCH_STOPPED);
+            }
+        }
+        for (UUID id : new ArrayList<>(active.roster)) {
+            Player target = Bukkit.getPlayer(id);
+            if (target == null || !target.isOnline()) {
+                continue;
+            }
+            try {
+                if (active.game.getConnectedPlayers().contains(target)) {
+                    active.game.leaveFromGame(target);
+                }
+            } catch (RuntimeException ex) {
+                runtime.logger().warning("Failed to stop match for " + target.getName() + ": " + ex.getMessage());
+            }
+        }
+        if (runtime.activeSession(active.game) == active) {
+            finishMatch(active);
+        }
+    }
+
     private void handleSkipCommand(CommandSender sender) {
         handleAdminStart(sender, Messages.SKIP_NO_PERMISSION, Messages.SKIP_STARTED);
     }
@@ -1162,6 +1226,14 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
             if (group.players.size() >= 2) {
                 target = group;
                 break;
+            }
+        }
+        if (target == null) {
+            for (QueueGroup group : queueGroups) {
+                if (isSoloAdminGroup(group)) {
+                    target = group;
+                    break;
+                }
             }
         }
         if (target == null) {

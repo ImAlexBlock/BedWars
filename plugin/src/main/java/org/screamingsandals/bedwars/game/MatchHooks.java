@@ -16,6 +16,9 @@ public interface MatchHooks {
 
     boolean denyTeamSelection(Game game, Player player);
 
+    /** True while an admin-started solo test match must not auto-end on a single team. */
+    boolean isSoloTest(Game game);
+
     void onGameStarted(Game game);
 
     void onGameEnding(Game game, @Nullable RunningTeam winner);

@@ -1977,6 +1977,8 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
         // bossbar with scoreboard
         int nextCountdown = countdown;
         GameStatus nextStatus = status;
+        MatchHooks stateHooks = Main.getMatchHooks();
+        boolean soloTest = stateHooks != null && stateHooks.isSoloTest(this);
 
         if (status == GameStatus.WAITING) {
             // Game start item
@@ -2019,8 +2021,9 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                     }
                 }
             } else if (
-                    players.size() >= getMinPlayers()
-                            && (teamsInGame.size() > 1 || (getOriginalOrInheritedJoinRandomTeamAfterLobby() && countRespawnable() < players.size()))
+                    (soloTest || players.size() >= getMinPlayers())
+                            && (soloTest || teamsInGame.size() > 1
+                            || (getOriginalOrInheritedJoinRandomTeamAfterLobby() && countRespawnable() < players.size()))
             ) {
                 if (countdown == 0) {
                     nextCountdown = gameTime;
@@ -2395,7 +2398,7 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                         runningTeams += t.isAlive() ? 1 : 0;
                     }
                 }
-                if (runningTeams <= 1) {
+                if (runningTeams <= 1 && !soloTest) {
                     if (runningTeams == 1) {
                         if (gameTime - countdown < Main.getConfigurator().config.getInt("players-can-win-game-only-after-seconds")) {
                             for (GamePlayer player : players) {

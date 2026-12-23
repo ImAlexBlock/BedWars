@@ -10,6 +10,7 @@ import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
@@ -45,6 +46,7 @@ public class HypixelHud implements Listener {
     };
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("MM/dd/yy");
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
+    private static final Object LOBBY_TAB_GROUP = new Object();
 
     private static final class HudBoard {
         final Scoreboard scoreboard;
@@ -113,6 +115,46 @@ public class HypixelHud implements Listener {
         for (Player player : Bukkit.getOnlinePlayers()) {
             update(player);
         }
+        applyPlayerListIsolation();
+    }
+
+    /**
+     * Keeps the player list (tab) scoped to the viewer's current game. Players
+     * without a game share the global lobby/queue tab view.
+     */
+    private void applyPlayerListIsolation() {
+        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
+        Map<UUID, Object> groups = new HashMap<>();
+        for (Player player : online) {
+            groups.put(player.getUniqueId(), tabListGroup(player));
+        }
+        for (Player viewer : online) {
+            if (viewer == null || !viewer.isOnline()) {
+                continue;
+            }
+            Object viewerGroup = groups.get(viewer.getUniqueId());
+            for (Player target : online) {
+                if (target == null || target.equals(viewer) || !target.isOnline()) {
+                    continue;
+                }
+                boolean sameGroup = viewerGroup == groups.get(target.getUniqueId());
+                try {
+                    if (sameGroup) {
+                        if (!viewer.isListed(target)) {
+                            viewer.listPlayer(target);
+                        }
+                    } else if (viewer.isListed(target)) {
+                        viewer.unlistPlayer(target);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private Object tabListGroup(Player player) {
+        Game game = runtime.gameOf(player);
+        return game == null ? LOBBY_TAB_GROUP : game;
     }
 
     private void applyPlayerListOrder() {
@@ -227,6 +269,11 @@ public class HypixelHud implements Listener {
     }
 
     @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTask(runtime.main(), this::refreshAll);
+    }
+
+    @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         clearPlayer(event.getPlayer());
     }
@@ -312,7 +359,8 @@ public class HypixelHud implements Listener {
         lines.add("§r");
         lines.add("§f地图: §a" + session.mapName);
         lines.add("§f玩家: §a" + connected + "§7/§a" + Math.max(2, session.roster.size()));
-        lines.add("§f模式: §a" + session.red.size() + "v" + session.blue.size());
+        lines.add("§f模式: §a" + (session.soloTest ? "单人测试"
+                : session.red.size() + "v" + session.blue.size()));
         lines.add("§r");
         lines.add("§f开始倒计时: §a" + countdown + " 秒");
         lines.add("§r");

@@ -174,6 +174,7 @@ public class MatchRuntime implements MatchHooks {
         main.getServer().getPluginManager().registerEvents(queueManager, main);
         bindCommand("bwqueue", queueManager, queueManager);
         bindCommand("bwskip", queueManager, queueManager);
+        bindCommand("bwstop", queueManager, queueManager);
 
         hypixelHud = new HypixelHud(this);
         main.getServer().getPluginManager().registerEvents(hypixelHud, main);
@@ -533,6 +534,11 @@ public class MatchRuntime implements MatchHooks {
     }
 
     @Override
+    public boolean isSoloTest(Game game) {
+        return queueManager != null && queueManager.isSoloTest(game);
+    }
+
+    @Override
     public void onGameStarted(Game game) {
         if (queueManager == null) {
             return;
@@ -547,6 +553,7 @@ public class MatchRuntime implements MatchHooks {
         if (gameplayListener != null) {
             gameplayListener.handleGameStarted(session);
         }
+        refreshMatchmaking();
     }
 
     @Override
@@ -581,6 +588,7 @@ public class MatchRuntime implements MatchHooks {
         if (lobbyService != null) {
             lobbyService.scheduleWaitingReturn(player);
         }
+        main.getServer().getScheduler().runTaskLater(main, this::refreshMatchmaking, 2L);
     }
 
     @Override

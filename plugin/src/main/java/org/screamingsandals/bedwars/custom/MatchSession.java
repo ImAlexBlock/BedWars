@@ -25,6 +25,7 @@ public class MatchSession {
     public final List<UUID> roster;
     public final List<UUID> red;
     public final List<UUID> blue;
+    public final boolean soloTest;
     public final Map<UUID, PlayerState> playerStates = new HashMap<>();
     public final Map<String, TeamState> teamStates = new HashMap<>();
     public boolean winAwarded;
@@ -34,12 +35,14 @@ public class MatchSession {
     private final Location[] teamCenters = new Location[2];
     private final Location[] teamSpawns = new Location[2];
 
-    public MatchSession(Game game, String mapName, List<UUID> roster, List<UUID> red, List<UUID> blue) {
+    public MatchSession(Game game, String mapName, List<UUID> roster, List<UUID> red, List<UUID> blue,
+                        boolean soloTest) {
         this.game = game;
         this.mapName = mapName;
         this.roster = new ArrayList<>(roster);
         this.red = new ArrayList<>(red);
         this.blue = new ArrayList<>(blue);
+        this.soloTest = soloTest;
         for (UUID id : this.roster) {
             playerStates.put(id, new PlayerState());
         }

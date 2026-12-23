@@ -44,4 +44,25 @@ class AfkTrackerTest {
         assertEquals(AfkTracker.Action.NONE, tracker.poll(89_999L));
         assertEquals(AfkTracker.Action.WARN, tracker.poll(90_000L));
     }
+
+    @Test
+    void exemptionNeverWarnsOrKicksAndResetsIdleTimer() {
+        AfkTracker tracker = new AfkTracker(0L);
+        assertEquals(AfkTracker.Action.NONE, tracker.poll(60_000L, true));
+        assertEquals(AfkTracker.Action.NONE, tracker.poll(125_000L, true));
+        assertFalse(tracker.isWarningActive());
+        assertEquals(AfkTracker.Action.NONE, tracker.poll(184_999L, false));
+        assertEquals(AfkTracker.Action.WARN, tracker.poll(185_000L, false));
+    }
+
+    @Test
+    void exemptionCancelsActiveWarning() {
+        AfkTracker tracker = new AfkTracker(0L);
+        assertEquals(AfkTracker.Action.WARN, tracker.poll(60_000L));
+        assertTrue(tracker.isWarningActive());
+        assertEquals(AfkTracker.Action.NONE, tracker.poll(62_000L, true));
+        assertFalse(tracker.isWarningActive());
+        assertEquals(AfkTracker.Action.NONE, tracker.poll(80_000L, false));
+        assertEquals(AfkTracker.Action.WARN, tracker.poll(122_000L, false));
+    }
 }

@@ -137,8 +137,8 @@ public class GameplayListener implements Listener {
         final MatchSession session;
         final UUID owner;
         final String teamKey;
-        final int baseY;
-        final double launchY;
+        /** Difference between the egg's launch block layer and the first bridge layer. */
+        final int heightOffset;
         int columns;
         int ticks;
         int lastBx = Integer.MIN_VALUE;
@@ -152,8 +152,7 @@ public class GameplayListener implements Listener {
             this.session = session;
             this.owner = owner;
             this.teamKey = teamKey;
-            this.baseY = baseY;
-            this.launchY = launchY;
+            this.heightOffset = (int) Math.floor(launchY) - baseY;
             this.lastBridgeY = baseY;
             this.lastY = startLocation.getY();
         }
@@ -1830,8 +1829,7 @@ public class GameplayListener implements Listener {
                 step++;
                 double fraction = totalSteps <= 1 ? 1.0 : step / (double) totalSteps;
                 double interpolatedY = egg.lastY + (location.getY() - egg.lastY) * fraction;
-                int bridgeY = egg.baseY
-                        + (int) Math.floor(interpolatedY - egg.launchY);
+                int bridgeY = (int) Math.floor(interpolatedY) - egg.heightOffset;
                 int fromY = Math.min(egg.lastBridgeY, bridgeY);
                 int toY = Math.max(egg.lastBridgeY, bridgeY);
                 for (int y = fromY; y <= toY; y++) {

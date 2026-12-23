@@ -22,6 +22,7 @@ import org.screamingsandals.bedwars.game.Game;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -63,14 +64,15 @@ public class AfkMonitor implements Listener {
             UUID id = player.getUniqueId();
             active.add(id);
             AfkTracker tracker = trackers.computeIfAbsent(id, key -> new AfkTracker(now));
-            AfkTracker.Action action = tracker.poll(now);
+            boolean exempt = !hasOtherAliveTeammate(player, session);
+            AfkTracker.Action action = tracker.poll(now, exempt);
             if (action == AfkTracker.Action.WARN) {
                 player.sendMessage(Messages.AFK_WARNING);
                 playWarningTone(player);
             } else if (action == AfkTracker.Action.KICK) {
                 trackers.remove(id);
                 kickFromGame(player, session);
-            } else if (tracker.isWarningActive()) {
+            } else if (!exempt && tracker.isWarningActive()) {
                 playWarningTone(player);
             }
         }
@@ -79,6 +81,42 @@ public class AfkMonitor implements Listener {
 
     private static void playWarningTone(Player player) {
         player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.9f);
+    }
+
+    /**
+     * Returns true when another online teammate is still part of the game's
+     * team roster. Respawn-cooldown players keep their team membership, so
+     * they count as alive; eliminated players and leavers do not.
+     */
+    private boolean hasOtherAliveTeammate(Player player, MatchSession session) {
+        String teamKey = session.teamKey(player.getUniqueId());
+        List<UUID> team;
+        if ("Red".equals(teamKey)) {
+            team = session.red;
+        } else if ("Blue".equals(teamKey)) {
+            team = session.blue;
+        } else {
+            return false;
+        }
+        for (UUID id : team) {
+            if (id.equals(player.getUniqueId())) {
+                continue;
+            }
+            Player teammate = Bukkit.getPlayer(id);
+            if (teammate == null || !teammate.isOnline()) {
+                continue;
+            }
+            if (runtime.gameOf(teammate) != session.game) {
+                continue;
+            }
+            try {
+                if (session.game.getTeamOfPlayer(teammate) != null) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     private MatchSession activeSession(Player player) {

@@ -32,6 +32,19 @@ final class AfkTracker {
     }
 
     Action poll(long nowMillis) {
+        return poll(nowMillis, false);
+    }
+
+    /**
+     * While {@code exempt} is true the player is treated as always active:
+     * any active warning is cancelled and the idle timer resets.
+     */
+    Action poll(long nowMillis, boolean exempt) {
+        if (exempt) {
+            lastActivityMillis = nowMillis;
+            warningStartedMillis = -1L;
+            return Action.NONE;
+        }
         if (warningStartedMillis >= 0L) {
             return nowMillis - warningStartedMillis >= WARNING_DURATION_MILLIS
                     ? Action.KICK : Action.NONE;
