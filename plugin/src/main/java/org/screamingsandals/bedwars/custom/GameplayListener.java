@@ -15,6 +15,7 @@ import org.bukkit.block.data.Waterlogged;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Egg;
+import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Fireball;
@@ -34,6 +35,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
@@ -69,11 +71,13 @@ import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.screamingsandals.bedwars.Main;
 import org.screamingsandals.bedwars.api.Region;
 import org.screamingsandals.bedwars.api.RunningTeam;
 import org.screamingsandals.bedwars.api.events.BedwarsOpenShopEvent;
 import org.screamingsandals.bedwars.api.events.BedwarsPlayerDeathMessageSendEvent;
 import org.screamingsandals.bedwars.game.Game;
+import org.screamingsandals.bedwars.game.GamePlayer;
 import org.screamingsandals.bedwars.api.game.GameStore;
 
 import java.util.ArrayList;
@@ -168,6 +172,21 @@ public class GameplayListener implements Listener {
         }
     }
 
+    private static final class DragonInfo {
+        final MatchSession session;
+        final String teamKey;
+        final String label;
+
+        DragonInfo(MatchSession session, String teamKey, String label) {
+            this.session = session;
+            this.teamKey = teamKey;
+            this.label = label;
+        }
+    }
+
+    private static final long RESPAWN_PROTECTION_MILLIS = 3000L;
+    private static final int DEFAULT_RESPAWN_SECONDS = 5;
+
     private final MatchRuntime runtime;
     private final ShopService shopService;
     private final ShopMenu shopMenu;
@@ -178,6 +197,7 @@ public class GameplayListener implements Listener {
     private final Map<UUID, BridgeEgg> bridgeEggs = new HashMap<>();
     private final Map<UUID, PendingThrow> pendingThrows = new HashMap<>();
     private final Map<UUID, Long> pendingPearls = new HashMap<>();
+    private final Map<UUID, DragonInfo> dragons = new HashMap<>();
     private final FootstepTracker footstepTracker = new FootstepTracker();
 
     private BukkitTask tickTask;
@@ -313,7 +333,10 @@ public class GameplayListener implements Listener {
             return;
         }
         session.markGameStarted();
-        // ScreamingBedWars applies delayed join-lobby cleanup after BedwarsPlayerJoinEvent
+        session.nextTimelineEvent = 0;
+        runtime.upgradeService().applyGeneratorSpeed(session, Material.DIAMOND, 1);
+        runtime.upgradeService().applyGeneratorSpeed(session, Material.EMERALD, 1);
+        // ScreamingBedWars applies delayed join-lobby cleanup after BedwarsPlayerJoinedEvent
         // even when pauseCountdown is 0; defer starter gear so it cannot be wiped.
         Bukkit.getScheduler().runTaskLater(runtime.main(), () -> {
             if (runtime.activeSession(session.game) != session) {
@@ -344,13 +367,20 @@ public class GameplayListener implements Listener {
             return;
         }
         PlayerState state = session.playerState(player.getUniqueId());
-        state.respawnProtectedUntil = System.currentTimeMillis() + 3000L;
+        game.removeProtectedPlayer(player);
+        state.respawnAt = 0L;
+        state.lastRespawnSecond = -1;
+        state.respawnProtectedUntil = System.currentTimeMillis() + RESPAWN_PROTECTION_MILLIS;
         state.clearAttack();
+        player.setFireTicks(0);
+        player.setFallDistance(0f);
         footstepTracker.clear(player.getUniqueId());
         shopService.rebuildRespawnKit(player, session);
+        player.sendTitle(Messages.RESPAWNED_TITLE, "", 0, 30, 10);
+        player.sendMessage(Messages.RESPAWNED);
     }
 
-    public void handleKilled(Game game, Player victim) {
+    public void handleKilled(Game game, Player victim, boolean finalKill) {
         MatchSession session = runtime.activeSession(game);
         if (session == null) {
             return;
@@ -374,6 +404,18 @@ public class GameplayListener implements Listener {
         state.invisibilityArmorHidden = false;
         state.clearAttack();
         footstepTracker.clear(victim.getUniqueId());
+        if (finalKill) {
+            state.respawnAt = 0L;
+            state.lastRespawnSecond = -1;
+            if (victim.isOnline()) {
+                victim.sendTitle("§c§l你已阵亡！", "§f你现在是观战者。", 0, 60, 20);
+            }
+        } else {
+            int seconds = respawnSeconds();
+            state.respawnAt = System.currentTimeMillis() + seconds * 1000L;
+            state.lastRespawnSecond = -1;
+            showRespawnCountdown(victim, seconds, state);
+        }
     }
 
     @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
@@ -386,15 +428,72 @@ public class GameplayListener implements Listener {
         if (session == null) {
             return;
         }
+        event.setMessage(buildDeathMessage(session, victim));
+    }
+
+    private String buildDeathMessage(MatchSession session, Player victim) {
         Player killer = session.recentKiller(victim);
+        PlayerState state = session.playerState(victim.getUniqueId());
         String victimName = teamColor(session, victim) + victim.getName();
-        if (killer == null) {
-            event.setMessage(Messages.fmt(Messages.DEATH_SELF, "%victim%", victimName));
+        String killerName = killer == null ? null : teamColor(session, killer) + killer.getName();
+        String cause = state.lastDamageCause == null ? "OTHER" : state.lastDamageCause;
+        String kind = System.currentTimeMillis() - state.lastDamageAt <= PlayerState.COMBAT_TAG_MILLIS
+                ? state.lastDamageKind : "OTHER";
+        String mob = state.lastDamageMobName;
+        String message;
+        if ("VOID".equals(cause)) {
+            message = killer == null
+                    ? Messages.fmt(Messages.DEATH_VOID_SELF, "%victim%", victimName)
+                    : Messages.fmt(Messages.DEATH_VOID_KILLER,
+                    "%victim%", victimName, "%killer%", killerName);
+        } else if ("FALL".equals(cause)) {
+            message = killer == null
+                    ? Messages.fmt(Messages.DEATH_FALL_SELF, "%victim%", victimName)
+                    : Messages.fmt(Messages.DEATH_FALL_KILLER,
+                    "%victim%", victimName, "%killer%", killerName);
+        } else if ("MOB".equals(kind) && mob != null) {
+            message = killer == null
+                    ? Messages.fmt(Messages.DEATH_MOB_SELF,
+                    "%victim%", victimName, "%mob%", mob)
+                    : Messages.fmt(Messages.DEATH_MOB_KILLER,
+                    "%victim%", victimName, "%killer%", killerName, "%mob%", mob);
+        } else if (killer == null) {
+            message = Messages.fmt(Messages.DEATH_SELF, "%victim%", victimName);
+        } else if ("BOW".equals(kind)) {
+            message = Messages.fmt(Messages.DEATH_BOW_KILLER,
+                    "%victim%", victimName, "%killer%", killerName);
+        } else if ("EXPLOSION".equals(kind)) {
+            message = Messages.fmt(Messages.DEATH_EXPLOSION_KILLER,
+                    "%victim%", victimName, "%killer%", killerName);
         } else {
-            String killerName = teamColor(session, killer) + killer.getName();
-            event.setMessage(Messages.fmt(Messages.DEATH_KILLED,
-                    "%killer%", killerName, "%victim%", victimName));
+            message = Messages.fmt(Messages.DEATH_KILLED,
+                    "%killer%", killerName, "%victim%", victimName);
         }
+        RunningTeam victimTeam = session.runningTeam(session.teamKey(victim));
+        if (victimTeam == null || !victimTeam.isTargetBlockExists()) {
+            message += Messages.DEATH_FINAL_SUFFIX;
+        }
+        return message;
+    }
+
+    private int respawnSeconds() {
+        try {
+            return Math.max(1, Main.getConfigurator().config.getInt("respawn-cooldown.time",
+                    DEFAULT_RESPAWN_SECONDS));
+        } catch (Throwable ignored) {
+            return DEFAULT_RESPAWN_SECONDS;
+        }
+    }
+
+    private void showRespawnCountdown(Player player, int seconds, PlayerState state) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        state.lastRespawnSecond = seconds;
+        String subtitle = Messages.fmt(Messages.RESPAWN_COUNTDOWN,
+                "%s%", String.valueOf(seconds));
+        player.sendTitle(Messages.RESPAWN_COUNTDOWN_TITLE, subtitle, 0, 30, 0);
+        player.sendMessage(subtitle);
     }
 
     private static String teamColor(MatchSession session, Player player) {
@@ -437,10 +536,18 @@ public class GameplayListener implements Listener {
         }
         session.playerState(player.getUniqueId()).respawnProtectedUntil = 0L;
         event.getDrops().clear();
+        event.setDroppedExp(0);
     }
 
     @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
     public void onMonsterDeath(EntityDeathEvent event) {
+        if (event.getEntity() instanceof EnderDragon) {
+            dragons.remove(event.getEntity().getUniqueId());
+            if (event.getEntity().getScoreboardTags().contains(CUSTOM_TAG)) {
+                event.getDrops().clear();
+                event.setDroppedExp(0);
+            }
+        }
         TrackedMonster tracked = monsters.remove(event.getEntity().getUniqueId());
         if (tracked != null) {
             event.getDrops().clear();
@@ -775,6 +882,13 @@ public class GameplayListener implements Listener {
                 eggIt.remove();
             }
         }
+        Iterator<Map.Entry<UUID, DragonInfo>> dragonIt = dragons.entrySet().iterator();
+        while (dragonIt.hasNext()) {
+            DragonInfo dragon = dragonIt.next().getValue();
+            if (dragon.session.game.equals(game)) {
+                dragonIt.remove();
+            }
+        }
         World world = game.getGameWorld();
         if (world != null) {
             for (Entity entity : new ArrayList<>(world.getEntities())) {
@@ -805,6 +919,7 @@ public class GameplayListener implements Listener {
             }
         }
         bridgeEggs.clear();
+        dragons.clear();
         pendingThrows.clear();
         pendingPearls.clear();
         footstepTracker.clear();
@@ -1448,6 +1563,14 @@ public class GameplayListener implements Listener {
         }
     }
 
+    @EventHandler(ignoreCancelled = true)
+    public void onDragonChangeBlock(EntityChangeBlockEvent event) {
+        if (event.getEntity() instanceof EnderDragon dragon
+                && dragons.containsKey(dragon.getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler
     public void onExplosionPrime(ExplosionPrimeEvent event) {
         MatchSession session = runtime.activeSessionByWorld(event.getEntity().getWorld());
@@ -1460,7 +1583,7 @@ public class GameplayListener implements Listener {
     // Explosions, friendly fire and monster AI
     // ------------------------------------------------------------------
 
-    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGH, ignoreCancelled = true)
     public void onExplosionDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player victim)) {
             return;
@@ -1482,6 +1605,17 @@ public class GameplayListener implements Listener {
         }
         Entity victim = event.getEntity();
         Entity damager = event.getDamager();
+
+        if (victim instanceof Player dragonVictim && damager instanceof EnderDragon) {
+            DragonInfo dragon = dragons.get(damager.getUniqueId());
+            if (dragon != null) {
+                String teamKey = dragon.session.teamKey(dragonVictim);
+                if (teamKey != null && teamKey.equals(dragon.teamKey)) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+        }
 
         TrackedMonster victimMonster = monsters.get(victim.getUniqueId());
         if (victimMonster != null) {
@@ -1552,11 +1686,8 @@ public class GameplayListener implements Listener {
         return null;
     }
 
-    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGH, ignoreCancelled = true)
     public void onDamageRecord(EntityDamageEvent event) {
-        if (!(event instanceof EntityDamageByEntityEvent by)) {
-            return;
-        }
         if (event.getFinalDamage() <= 0) {
             return;
         }
@@ -1567,15 +1698,53 @@ public class GameplayListener implements Listener {
         if (session == null || !session.gameStarted) {
             return;
         }
+        PlayerState state = session.playerState(victim.getUniqueId());
+        long now = System.currentTimeMillis();
+        state.lastDamageAt = now;
+        state.lastDamageCause = event.getCause().name();
+        state.lastDamageKind = "OTHER";
+        state.lastDamageMobName = null;
+
+        if (!(event instanceof EntityDamageByEntityEvent by)) {
+            if (event.getCause() == EntityDamageEvent.DamageCause.FALL) {
+                state.lastDamageKind = "FALL";
+            } else if (event.getCause() == EntityDamageEvent.DamageCause.VOID) {
+                state.lastDamageKind = "VOID";
+            }
+            return;
+        }
+
         Entity damager = by.getDamager();
         Player attacker = resolvePlayer(damager);
-        if (attacker == null) {
-            TrackedMonster monster = monsters.get(damager.getUniqueId());
-            if (monster != null && monster.session == session) {
-                Player owner = Bukkit.getPlayer(monster.owner);
-                if (owner != null && owner.isOnline()) {
-                    attacker = owner;
-                }
+        TrackedMonster monster = monsters.get(damager.getUniqueId());
+        if (attacker == null && monster != null && monster.session == session) {
+            state.lastDamageMobName = monster.label;
+            state.lastDamageKind = "MOB";
+            Player owner = Bukkit.getPlayer(monster.owner);
+            if (owner != null && owner.isOnline()) {
+                attacker = owner;
+            }
+        }
+        if (attacker == null && damager instanceof EnderDragon) {
+            DragonInfo dragon = dragons.get(damager.getUniqueId());
+            if (dragon != null && dragon.session == session) {
+                state.lastDamageMobName = dragon.label;
+            } else {
+                state.lastDamageMobName = "末影龙";
+            }
+            state.lastDamageKind = "MOB";
+        }
+        if (state.lastDamageKind.equals("OTHER")) {
+            if (damager instanceof org.bukkit.entity.Arrow) {
+                state.lastDamageKind = "BOW";
+            } else if (damager instanceof Fireball || damager instanceof TNTPrimed
+                    || event.getCause() == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION
+                    || event.getCause() == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION) {
+                state.lastDamageKind = "EXPLOSION";
+            } else if (damager instanceof LivingEntity) {
+                state.lastDamageKind = "MOB";
+            } else if (damager instanceof Player) {
+                state.lastDamageKind = "MELEE";
             }
         }
         if (attacker == null) {
@@ -1584,12 +1753,24 @@ public class GameplayListener implements Listener {
         if (shopService.sessionOf(attacker) != session || !session.isEnemy(attacker, victim)) {
             return;
         }
-        session.playerState(victim.getUniqueId()).recordAttack(attacker.getUniqueId(),
-                System.currentTimeMillis());
+        state.recordAttack(attacker.getUniqueId(), now);
     }
 
     @EventHandler
     public void onTarget(EntityTargetEvent event) {
+        DragonInfo dragon = dragons.get(event.getEntity().getUniqueId());
+        if (dragon != null) {
+            if (event.getTarget() == null) {
+                return;
+            }
+            if (!(event.getTarget() instanceof Player player)
+                    || !dragon.session.gameStarted
+                    || !dragon.session.hasPlayer(player.getUniqueId())
+                    || dragon.teamKey.equals(dragon.session.teamKey(player))) {
+                event.setCancelled(true);
+            }
+            return;
+        }
         TrackedMonster monster = monsters.get(event.getEntity().getUniqueId());
         if (monster == null || !(event.getTarget() instanceof Player player)) {
             return;
@@ -1675,6 +1856,213 @@ public class GameplayListener implements Listener {
     // ------------------------------------------------------------------
     // Tick tasks
     // ------------------------------------------------------------------
+
+    private void tickRespawns(long now) {
+        for (MatchSession session : runtime.activeSessions()) {
+            if (!session.gameStarted || ShopService.isMatchEnding(session)) {
+                continue;
+            }
+            for (UUID id : session.roster) {
+                PlayerState state = session.playerState(id);
+                if (state.respawnAt <= 0L) {
+                    continue;
+                }
+                Player player = Bukkit.getPlayer(id);
+                if (player == null || !player.isOnline() || runtime.gameOf(player) != session.game) {
+                    state.respawnAt = 0L;
+                    state.lastRespawnSecond = -1;
+                    continue;
+                }
+                if (now >= state.respawnAt) {
+                    state.respawnAt = 0L;
+                    state.lastRespawnSecond = -1;
+                    GamePlayer gamePlayer = Main.getPlayerGameProfile(player);
+                    if (gamePlayer != null && gamePlayer.isInGame()
+                            && gamePlayer.getGame() == session.game && gamePlayer.isSpectator) {
+                        session.game.makePlayerFromSpectator(gamePlayer);
+                    }
+                    continue;
+                }
+                int seconds = (int) Math.ceil((state.respawnAt - now) / 1000.0);
+                if (seconds != state.lastRespawnSecond) {
+                    showRespawnCountdown(player, seconds, state);
+                }
+            }
+        }
+    }
+
+    private void tickTimeline() {
+        for (MatchSession session : new ArrayList<>(runtime.activeSessions())) {
+            if (!session.gameStarted || ShopService.isMatchEnding(session)) {
+                continue;
+            }
+            int elapsed = session.elapsedSeconds();
+            while (session.nextTimelineEvent < BedwarsTimeline.EVENTS.length) {
+                BedwarsTimeline.Event event = BedwarsTimeline.EVENTS[session.nextTimelineEvent];
+                if (elapsed < event.seconds()) {
+                    break;
+                }
+                session.nextTimelineEvent++;
+                applyTimelineEvent(session, event);
+                if (!session.gameStarted || ShopService.isMatchEnding(session)
+                        || runtime.activeSession(session.game) != session) {
+                    break;
+                }
+            }
+        }
+    }
+
+    private void applyTimelineEvent(MatchSession session, BedwarsTimeline.Event event) {
+        switch (event.kind()) {
+            case DIAMOND_TIER -> {
+                runtime.upgradeService().applyGeneratorSpeed(session, Material.DIAMOND, event.tier());
+                broadcastSession(session, "§r");
+                broadcastSession(session, Messages.fmt(Messages.TIMELINE_GENERATOR_UPGRADE,
+                        "%resource%", "钻石", "%tier%", event.level()));
+                broadcastSession(session, "§r");
+            }
+            case EMERALD_TIER -> {
+                runtime.upgradeService().applyGeneratorSpeed(session, Material.EMERALD, event.tier());
+                broadcastSession(session, "§r");
+                broadcastSession(session, Messages.fmt(Messages.TIMELINE_GENERATOR_UPGRADE,
+                        "%resource%", "绿宝石", "%tier%", event.level()));
+                broadcastSession(session, "§r");
+            }
+            case BED_DESTRUCTION -> {
+                for (String teamKey : new String[]{"Red", "Blue"}) {
+                    RunningTeam team = session.runningTeam(teamKey);
+                    if (team != null && team.isTargetBlockExists()) {
+                        try {
+                            session.game.targetBlockExplode(team);
+                        } catch (Throwable throwable) {
+                            runtime.logger().warning("Failed to destroy target block for "
+                                    + teamKey + " in '" + session.mapName + "': " + throwable);
+                        }
+                    }
+                }
+                broadcastSession(session, "§r");
+                broadcastSession(session, Messages.TIMELINE_BEDS_DESTROYED);
+                broadcastSession(session, "§r");
+                for (UUID id : session.roster) {
+                    Player player = Bukkit.getPlayer(id);
+                    if (player != null && player.isOnline()) {
+                        player.sendTitle(Messages.TIMELINE_BEDS_DESTROYED,
+                                Messages.TIMELINE_BEDS_DESTROYED_SUBTITLE, 10, 60, 20);
+                        player.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 1.0f, 1.0f);
+                    }
+                }
+            }
+            case SUDDEN_DEATH -> {
+                broadcastSession(session, "§r");
+                broadcastSession(session, Messages.TIMELINE_SUDDEN_DEATH);
+                for (String teamKey : new String[]{"Red", "Blue"}) {
+                    RunningTeam team = session.runningTeam(teamKey);
+                    if (team == null || !team.isAlive()) {
+                        continue;
+                    }
+                    int dragonsForTeam = session.teamState(teamKey).dragonBuff > 0 ? 2 : 1;
+                    for (int i = 0; i < dragonsForTeam; i++) {
+                        spawnDragon(session, teamKey);
+                    }
+                    broadcastSession(session, "  " + Messages.fmt(Messages.TIMELINE_DRAGON_LINE,
+                            "%team%", session.teamDisplay(teamKey),
+                            "%n%", String.valueOf(dragonsForTeam)));
+                }
+                broadcastSession(session, "§r");
+                for (UUID id : session.roster) {
+                    Player player = Bukkit.getPlayer(id);
+                    if (player != null && player.isOnline()) {
+                        player.sendTitle("§c§l突然死亡", Messages.TIMELINE_SUDDEN_DEATH_SUBTITLE, 10, 50, 20);
+                        player.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 1.0f, 1.0f);
+                    }
+                }
+            }
+            case GAME_END -> finishTimeline(session);
+        }
+    }
+
+    private void finishTimeline(MatchSession session) {
+        RunningTeam winner = null;
+        int aliveTeams = 0;
+        for (String teamKey : new String[]{"Red", "Blue"}) {
+            RunningTeam team = session.runningTeam(teamKey);
+            if (team != null && team.isAlive()) {
+                aliveTeams++;
+                winner = team;
+            }
+        }
+        if (aliveTeams != 1) {
+            winner = null;
+        }
+        RunningTeam finalWinner = winner;
+        for (UUID id : session.roster) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            String winnerKey = finalWinner == null ? null : MatchSession.teamKeyOf(finalWinner);
+            boolean won = winnerKey != null && winnerKey.equals(session.teamKey(player));
+            player.sendTitle(won ? "§6§l胜利！" : Messages.TIMELINE_GAME_END_TITLE,
+                    won ? "§f你赢得了本场对局！" : "§f本场对局已结束。", 5, 80, 20);
+        }
+        session.game.forceEndGame(finalWinner);
+    }
+
+    private void spawnDragon(MatchSession session, String teamKey) {
+        World world = session.game.getGameWorld();
+        if (world == null) {
+            return;
+        }
+        Location center = arenaCenter(session, world);
+        if (center == null) {
+            return;
+        }
+        String teamName = "Red".equals(teamKey) ? "红队" : "蓝队";
+        String teamColor = "Red".equals(teamKey) ? "§c" : "§9";
+        String label = teamColor + teamName + "末影龙";
+        EnderDragon dragon = world.spawn(center, EnderDragon.class, CreatureSpawnEvent.SpawnReason.CUSTOM);
+        if (dragon == null) {
+            return;
+        }
+        dragon.setCustomName(label);
+        dragon.setCustomNameVisible(true);
+        dragon.setRemoveWhenFarAway(false);
+        dragon.setPersistent(true);
+        dragon.addScoreboardTag(CUSTOM_TAG);
+        dragons.put(dragon.getUniqueId(), new DragonInfo(session, teamKey, label));
+    }
+
+    private Location arenaCenter(MatchSession session, World world) {
+        Location pos1 = session.game.getPos1();
+        Location pos2 = session.game.getPos2();
+        if (pos1 != null && pos2 != null) {
+            return new Location(world,
+                    (pos1.getX() + pos2.getX()) / 2.0,
+                    Math.max(pos1.getY(), pos2.getY()) + 12.0,
+                    (pos1.getZ() + pos2.getZ()) / 2.0);
+        }
+        Location red = session.teamSpawn("Red");
+        Location blue = session.teamSpawn("Blue");
+        if (red != null && blue != null) {
+            return new Location(world,
+                    (red.getX() + blue.getX()) / 2.0,
+                    Math.max(red.getY(), blue.getY()) + 12.0,
+                    (red.getZ() + blue.getZ()) / 2.0);
+        }
+        return world.getSpawnLocation().clone().add(0, 12, 0);
+    }
+
+    private void broadcastSession(MatchSession session, String message) {
+        if (session == null || message == null) {
+            return;
+        }
+        for (UUID id : session.roster) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null && player.isOnline()) {
+                player.sendMessage(message);
+            }
+        }
+    }
 
     private void updateMonsterName(TrackedMonster monster, long now) {
         if (monster == null || monster.entity == null || !monster.entity.isValid()) {
@@ -1782,6 +2170,8 @@ public class GameplayListener implements Listener {
 
     private void tick() {
         long now = System.currentTimeMillis();
+        tickRespawns(now);
+        tickTimeline();
         tickInvisibility(now);
         pendingThrows.entrySet().removeIf(entry -> now - entry.getValue().createdAt > 1500L);
 

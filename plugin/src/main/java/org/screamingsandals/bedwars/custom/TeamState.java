@@ -25,6 +25,8 @@ public class TeamState {
     public int forge;
     /** Heal pool unlocked (0 or 1). */
     public int healPool;
+    /** Dragon Buff unlocked (0 or 1): two Ender Dragons during sudden death. */
+    public int dragonBuff;
 
     /** Up to three queued trap ids, first in queue triggers first. */
     public final Deque<String> traps = new ArrayDeque<>();

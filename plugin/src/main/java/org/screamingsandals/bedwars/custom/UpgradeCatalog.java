@@ -27,7 +27,10 @@ public final class UpgradeCatalog {
                 new String[]{"铁锻炉", "金锻炉", "绿宝石锻炉", "熔岩锻炉"}),
         HEAL_POOL("heal_pool", "治疗池", "BEACON",
                 "在己方基地内持续获得生命恢复效果！",
-                new int[]{1}, new int[]{3}, new String[]{"治疗池"});
+                new int[]{1}, new int[]{3}, new String[]{"治疗池"}),
+        DRAGON_BUFF("dragon_buff", "龙之增益", "DRAGON_EGG",
+                "突然死亡阶段每队末影龙数量从 1 条提升到 2 条！",
+                new int[]{5}, new int[]{5}, new String[]{"龙之增益"});
 
         public final String id;
         public final String displayName;

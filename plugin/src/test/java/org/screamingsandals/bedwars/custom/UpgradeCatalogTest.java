@@ -37,6 +37,11 @@ class UpgradeCatalogTest {
         assertEquals(1, healPool.maxLevel());
         assertEquals(1, healPool.cost(1, false));
         assertEquals(3, healPool.cost(1, true));
+
+        UpgradeCatalog.Upgrade dragonBuff = UpgradeCatalog.Upgrade.DRAGON_BUFF;
+        assertEquals(1, dragonBuff.maxLevel());
+        assertEquals(5, dragonBuff.cost(1, false));
+        assertEquals(5, dragonBuff.cost(1, true));
     }
 
     private int[] costs(UpgradeCatalog.Upgrade upgrade, boolean big, int levels) {

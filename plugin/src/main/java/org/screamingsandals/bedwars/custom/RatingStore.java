@@ -61,6 +61,23 @@ public class RatingStore {
         public int getWins() {
             return wins;
         }
+
+        /** Hypixel-style Bed Wars star derived from the existing rating as cumulative XP. */
+        public int getBedwarsLevel() {
+            return BedwarsLevels.levelForXp(Math.max(0, rating));
+        }
+
+        public long getBedwarsExp() {
+            return BedwarsLevels.progressForXp(Math.max(0, rating));
+        }
+
+        public long getBedwarsExpRequired() {
+            return BedwarsLevels.requiredForXp(Math.max(0, rating));
+        }
+
+        public String getBedwarsLevelBadge() {
+            return BedwarsLevels.formatStar(getBedwarsLevel());
+        }
     }
 
     private final File file;

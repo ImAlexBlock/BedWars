@@ -19,6 +19,9 @@ public interface MatchHooks {
     /** True while an admin-started solo test match must not auto-end on a single team. */
     boolean isSoloTest(Game game);
 
+    /** True when this arena is running a custom match whose deaths use the fake-death flow. */
+    boolean useFakeDeath(Game game);
+
     void onGameStarted(Game game);
 
     void onGameEnding(Game game, @Nullable RunningTeam winner);

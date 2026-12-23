@@ -87,6 +87,9 @@ public class PlayerListener implements Listener {
             CurrentTeam victimTeam = game.getPlayerTeam(gVictim);
             List<ItemStack> drops = new ArrayList<>(event.getDrops());
             int respawnTime = Main.getConfigurator().config.getInt("respawn-cooldown.time", 5);
+            MatchHooks deathHooks = Main.getMatchHooks();
+            boolean customFakeDeath = deathHooks != null && deathHooks.useFakeDeath(game);
+            boolean fakeDeath = Main.getConfigurator().config.getBoolean("allow-fake-death") || customFakeDeath;
 
             event.setKeepInventory(game.getOriginalOrInheritedKeepInventory());
             event.setDroppedExp(0);
@@ -220,47 +223,49 @@ public class PlayerListener implements Listener {
                     }
                 }
             }
-            if (!Main.getConfigurator().config.getBoolean("allow-fake-death")) {
+            if (!fakeDeath) {
                 PlayerUtils.respawn(Main.getInstance(), victim, 3L);
             }
             if (victimTeam == null) {
                 return; // we shouldn't continue further in that case
             }
-            if (Main.getConfigurator().config.getBoolean("respawn-cooldown.enabled")
-                    && victimTeam.isAlive()
-                    && !gVictim.isSpectator) {
+            boolean respawnCooldown = Main.getConfigurator().config.getBoolean("respawn-cooldown.enabled")
+                    || customFakeDeath;
+            if (respawnCooldown && victimTeam.isAlive() && !gVictim.isSpectator) {
                 game.makeSpectator(gVictim, false);
 
-                new BukkitRunnable() {
-                    int livingTime = respawnTime;
-                    GamePlayer gamePlayer = gVictim;
-                    Player player = gamePlayer.player;
+                if (!customFakeDeath) {
+                    new BukkitRunnable() {
+                        int livingTime = respawnTime;
+                        GamePlayer gamePlayer = gVictim;
+                        Player player = gamePlayer.player;
 
-                    @Override
-                    public void run() {
-                        if (!gamePlayer.isInGame()) {
-                            this.cancel();
-                            return;
+                        @Override
+                        public void run() {
+                            if (!gamePlayer.isInGame()) {
+                                this.cancel();
+                                return;
+                            }
+
+                            if (livingTime > 0) {
+                                Title.send(player,
+                                        i18nonly("respawn_cooldown_title").replace("%time%", String.valueOf(livingTime)), "");
+                                Sounds.playSound(player, player.getLocation(),
+                                        Main.getConfigurator().config.getString("sounds.respawn_cooldown_wait.sound"),
+                                        Sounds.BLOCK_STONE_BUTTON_CLICK_ON, (float) Main.getConfigurator().config.getDouble("sounds.respawn_cooldown_wait.volume"), (float) Main.getConfigurator().config.getDouble("sounds.respawn_cooldown_wait.pitch"));
+
+                                livingTime--;
+                            } else if (livingTime == 0) {
+                                game.makePlayerFromSpectator(gamePlayer);
+                                Sounds.playSound(player, player.getLocation(),
+                                        Main.getConfigurator().config.getString("sounds.respawn_cooldown_done.sound"),
+                                        Sounds.UI_BUTTON_CLICK, (float) Main.getConfigurator().config.getDouble("sounds.respawn_cooldown_done.volume"), (float) Main.getConfigurator().config.getDouble("sounds.respawn_cooldown_done.pitch"));
+
+                                this.cancel();
+                            }
                         }
-
-                        if (livingTime > 0) {
-                            Title.send(player,
-                                    i18nonly("respawn_cooldown_title").replace("%time%", String.valueOf(livingTime)), "");
-                            Sounds.playSound(player, player.getLocation(),
-                                    Main.getConfigurator().config.getString("sounds.respawn_cooldown_wait.sound"),
-                                    Sounds.BLOCK_STONE_BUTTON_CLICK_ON, (float) Main.getConfigurator().config.getDouble("sounds.respawn_cooldown_wait.volume"), (float) Main.getConfigurator().config.getDouble("sounds.respawn_cooldown_wait.pitch"));
-
-                            livingTime--;
-                        } else if (livingTime == 0) {
-                            game.makePlayerFromSpectator(gamePlayer);
-                            Sounds.playSound(player, player.getLocation(),
-                                    Main.getConfigurator().config.getString("sounds.respawn_cooldown_done.sound"),
-                                    Sounds.UI_BUTTON_CLICK, (float) Main.getConfigurator().config.getDouble("sounds.respawn_cooldown_done.volume"), (float) Main.getConfigurator().config.getDouble("sounds.respawn_cooldown_done.pitch"));
-
-                            this.cancel();
-                        }
-                    }
-                }.runTaskTimer(Main.getInstance(), 0L, 20L);
+                    }.runTaskTimer(Main.getInstance(), 0L, 20L);
+                }
             } else if (!victimTeam.getConnectedPlayers().contains(victim) && Main.getConfigurator().config.getBoolean("kick-players-upon-final-death.enabled")) {
                 int delay = Main.getConfigurator().config.getInt("kick-players-upon-final-death.delay", 0);
 
@@ -717,7 +722,10 @@ public class PlayerListener implements Listener {
                     }
                 }
 
-                if (Main.getConfigurator().config.getBoolean("allow-fake-death") && !event.isCancelled() && (player.getHealth() - event.getFinalDamage()) <= 0) {
+                MatchHooks damageHooks = Main.getMatchHooks();
+                boolean customFakeDeath = damageHooks != null && damageHooks.useFakeDeath(game);
+                if ((Main.getConfigurator().config.getBoolean("allow-fake-death") || customFakeDeath)
+                        && !event.isCancelled() && (player.getHealth() - event.getFinalDamage()) <= 0) {
                     event.setCancelled(true);
                     FakeDeath.die(gPlayer, event);
                 }

@@ -32,6 +32,7 @@ public class UpgradeMenu implements Listener {
             UpgradeCatalog.Upgrade.HASTE,
             UpgradeCatalog.Upgrade.FORGE,
             UpgradeCatalog.Upgrade.HEAL_POOL,
+            UpgradeCatalog.Upgrade.DRAGON_BUFF,
     };
 
     private static final Material FILLER_MATERIAL = Material.GRAY_STAINED_GLASS_PANE;
@@ -80,7 +81,7 @@ public class UpgradeMenu implements Listener {
             }
             big = session.isBigMode();
         }
-        for (int i = 0; i < UPGRADE_ORDER.length && i < UPGRADE_SLOTS.length - 1; i++) {
+        for (int i = 0; i < UPGRADE_ORDER.length && i < UPGRADE_SLOTS.length; i++) {
             int slot = UPGRADE_SLOTS[i];
             UpgradeCatalog.Upgrade upgrade = UPGRADE_ORDER[i];
             inventory.setItem(slot, upgradeIcon(player, team, upgrade, big));
@@ -206,6 +207,7 @@ public class UpgradeMenu implements Listener {
             case HASTE -> team.haste;
             case FORGE -> team.forge;
             case HEAL_POOL -> team.healPool;
+            case DRAGON_BUFF -> team.dragonBuff;
         };
     }
 

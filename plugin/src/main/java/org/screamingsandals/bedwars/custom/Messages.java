@@ -39,10 +39,10 @@ public final class Messages {
     public static final String ONLY_PLAYERS_LEAVE = "§b[起床战争] §c只有玩家可以使用 /bwqueue leave。";
     public static final String STATS_CONSOLE_USAGE = "§b[起床战争] §f控制台用法：/bwqueue stats <玩家>";
     public static final String STATS_NOT_FOUND = "§b[起床战争] §c未找到玩家 '%player%' 的排位数据。";
-    public static final String STATS_LINE = "§b[起床战争] §f%name% §7的排位统计：排位分 §b%rating%§7，胜场 §a%wins%§7，击杀 §a%kills%§7，最终击杀 §a%final_kills%§7，破床 §a%bed_breaks%§7。";
+    public static final String STATS_LINE = "§b[起床战争] §f%name% §7的排位统计：排位分 §b%rating%§7，等级 %level%§7，胜场 §a%wins%§7，击杀 §a%kills%§7，最终击杀 §a%final_kills%§7，破床 §a%bed_breaks%§7。";
     public static final String TOP_EMPTY = "§b[起床战争] §7暂无排位记录。";
     public static final String TOP_HEADER = "§b[起床战争] §e排位排行榜（前 %count% 名）：";
-    public static final String TOP_LINE = "§b#%rank% §f%name% §7- §b%rating%分 §7(胜:%wins% 击杀:%kills% 终杀:%final_kills% 破床:%bed_breaks%)";
+    public static final String TOP_LINE = "§b#%rank% §f%name% §7- §b%rating%分 §7等级:%level% §7(胜:%wins% 击杀:%kills% 终杀:%final_kills% 破床:%bed_breaks%)";
     public static final String TOP_UNKNOWN_NAME = "未知玩家";
 
     public static final String FORCE_NO_PERMISSION = "§b[起床战争] §c你没有权限使用 /bwqueue force。";
@@ -93,6 +93,26 @@ public final class Messages {
     public static final String KILL_RESOURCE_GAIN = "§a+%n% %item%";
     public static final String DEATH_KILLED = "§7玩家 %killer%§7 杀了 %victim%§7！";
     public static final String DEATH_SELF = "§7玩家 %victim%§7 死了！";
+    public static final String DEATH_VOID_SELF = "§7%victim%§7 掉入了虚空。";
+    public static final String DEATH_VOID_KILLER = "§7%victim%§7 被 %killer%§7 击入虚空。";
+    public static final String DEATH_FALL_SELF = "§7%victim%§7 从高处摔落。";
+    public static final String DEATH_FALL_KILLER = "§7%victim%§7 被 %killer%§7 击落悬崖。";
+    public static final String DEATH_MOB_SELF = "§7%victim%§7 被 %mob%§7 击杀。";
+    public static final String DEATH_MOB_KILLER = "§7%victim%§7 被 %killer%§7 的 %mob%§7 击杀。";
+    public static final String DEATH_BOW_KILLER = "§7%victim%§7 被 %killer%§7 射杀。";
+    public static final String DEATH_EXPLOSION_KILLER = "§7%victim%§7 被 %killer%§7 炸死。";
+    public static final String DEATH_FINAL_SUFFIX = " §b§l最终击杀！";
+    public static final String RESPAWN_COUNTDOWN_TITLE = "§c§l你死了！";
+    public static final String RESPAWN_COUNTDOWN = "§e你将在 §c%s% §e秒后重生！";
+    public static final String RESPAWNED_TITLE = "§a§l重生！";
+    public static final String RESPAWNED = "§e你已重生！";
+    public static final String TIMELINE_GENERATOR_UPGRADE = "§b%resource% §e生成点已升级到 §c%tier% 级！";
+    public static final String TIMELINE_BEDS_DESTROYED = "§c§l所有床已被摧毁！";
+    public static final String TIMELINE_BEDS_DESTROYED_SUBTITLE = "§f所有队伍都无法再重生！";
+    public static final String TIMELINE_SUDDEN_DEATH = "§c§l突然死亡！ §7- §f末影龙已被释放！";
+    public static final String TIMELINE_DRAGON_LINE = "%team% §7- §6+%n% 条末影龙";
+    public static final String TIMELINE_SUDDEN_DEATH_SUBTITLE = "§f末影龙已被释放！";
+    public static final String TIMELINE_GAME_END_TITLE = "§c§l游戏结束！";
     public static final String FIREBALL_COOLDOWN = "§c请等待 %time% 秒后再投掷烈焰弹！";
     public static final String MILK_IMMUNITY_ACTIONBAR = "§e30 秒内不会触发陷阱";
 
@@ -107,9 +127,9 @@ public final class Messages {
     public static final String CHAT_PLAYER_ONLY = "§c只有玩家可以使用聊天命令。";
     public static final String CHAT_USAGE = "§c用法：/%command% <消息>";
     public static final String CHAT_START_ONLY = "§c对局开始后才能使用 /%command%。";
-    public static final String TEAM_CHAT = "§9§l[队伍] %team% §f%player%§7: §f%message%";
-    public static final String ALL_CHAT = "§b§l[全局] §f%player%§7: §f%message%";
-    public static final String SHOUT_CHAT = "§6§l[喊话] %team% §6%player%§7: §e%message%";
+    public static final String TEAM_CHAT = "%level%§9§l[队伍] %team% §f%player%§7: §f%message%";
+    public static final String ALL_CHAT = "%level%§b§l[全局] §f%player%§7: §f%message%";
+    public static final String SHOUT_CHAT = "%level%§6§l[喊话] %team% §6%player%§7: §e%message%";
     public static final String SHOUT_COOLDOWN = "§c喊话冷却中，还需 %s% 秒。";
     public static final String CHEST_DEPOSITED = "§a已存入 §f%n% §a个物品到%name%。";
 

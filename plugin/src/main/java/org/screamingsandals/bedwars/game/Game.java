@@ -682,6 +682,29 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
         }
     }
 
+    /**
+     * Ends a running match at the configured timeline boundary without waiting
+     * for the upstream game-time counter. Still fires the normal ending event
+     * and custom hook so ratings and rewards are handled centrally.
+     */
+    public void forceEndGame(@Nullable RunningTeam winner) {
+        if (status != GameStatus.RUNNING) {
+            return;
+        }
+        BedwarsGameEndingEvent endingEvent = new BedwarsGameEndingEvent(this, winner);
+        Bukkit.getPluginManager().callEvent(endingEvent);
+        MatchHooks endingHooks = Main.getMatchHooks();
+        if (endingHooks != null) {
+            endingHooks.onGameEnding(this, endingEvent.getWinningTeam());
+        }
+        this.status = GameStatus.GAME_END_CELEBRATING;
+        this.countdown = postGameWaiting;
+        if (statusbar instanceof BossBar bossbar) {
+            bossbar.setMessage(" ");
+        }
+        updateScoreboard();
+    }
+
     private boolean isTargetBlock(Location loc) {
         for (CurrentTeam team : teamsInGame) {
             if (team.isBed && team.teamInfo.bed.equals(loc)) {

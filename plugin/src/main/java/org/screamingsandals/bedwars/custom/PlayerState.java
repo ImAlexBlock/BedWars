@@ -21,6 +21,10 @@ public class PlayerState {
     public long trapImmuneUntil;
     /** Epoch millis until which post-respawn damage is blocked. */
     public long respawnProtectedUntil;
+    /** Epoch millis when the next respawn completes; 0 when not waiting. */
+    public long respawnAt;
+    /** Last whole second announced for the respawn countdown. */
+    public int lastRespawnSecond = -1;
     /** True while the invisibility potion hides the player's armor. */
     public boolean invisibilityArmorHidden;
     public int kills;
@@ -30,6 +34,11 @@ public class PlayerState {
     public UUID lastAttacker;
     /** Epoch millis of the last recorded enemy attack. */
     public long lastAttackerAt;
+    /** Last damage classification for Hypixel-style death messages. */
+    public String lastDamageCause = "OTHER";
+    public String lastDamageKind = "OTHER";
+    public String lastDamageMobName;
+    public long lastDamageAt;
     /** Epoch millis of the last fireball launch. */
     public long lastFireballAt;
 

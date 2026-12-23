@@ -65,6 +65,7 @@ public final class ChatService implements Listener, CommandExecutor {
                 return;
             }
             String format = Messages.fmt(Messages.TEAM_CHAT,
+                    "%level%", levelPrefix(senderId),
                     "%team%", teamTag(current, currentTeam),
                     "%player%", sender.getName(),
                     "%message%", text);
@@ -110,6 +111,7 @@ public final class ChatService implements Listener, CommandExecutor {
 
     private void handleAllChat(Player player, String message) {
         String format = Messages.fmt(Messages.ALL_CHAT,
+                "%level%", levelPrefix(player.getUniqueId()),
                 "%player%", player.getName(),
                 "%message%", message);
         for (Player online : Bukkit.getOnlinePlayers()) {
@@ -129,6 +131,7 @@ public final class ChatService implements Listener, CommandExecutor {
         shoutCooldowns.put(player.getUniqueId(), now + SHOUT_COOLDOWN_MS);
         String teamKey = session.teamKey(player);
         String format = Messages.fmt(Messages.SHOUT_CHAT,
+                "%level%", levelPrefix(player.getUniqueId()),
                 "%team%", teamKey == null ? "" : teamTag(session, teamKey),
                 "%player%", player.getName(),
                 "%message%", message);
@@ -145,6 +148,14 @@ public final class ChatService implements Listener, CommandExecutor {
     private static String teamTag(MatchSession session, String teamKey) {
         String color = "Red".equals(teamKey) ? "§c" : "§9";
         return color + "[" + session.teamDisplay(teamKey) + "]§r";
+    }
+
+    private String levelPrefix(UUID playerId) {
+        RatingStore store = runtime.ratingStore();
+        if (store == null || playerId == null) {
+            return "";
+        }
+        return store.get(playerId).getBedwarsLevelBadge() + " ";
     }
 
     @EventHandler

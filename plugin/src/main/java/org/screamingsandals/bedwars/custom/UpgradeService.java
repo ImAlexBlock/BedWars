@@ -122,6 +122,7 @@ public class UpgradeService {
             case HASTE -> team.haste;
             case FORGE -> team.forge;
             case HEAL_POOL -> team.healPool;
+            case DRAGON_BUFF -> team.dragonBuff;
         };
     }
 
@@ -132,6 +133,7 @@ public class UpgradeService {
             case HASTE -> team.haste = level;
             case FORGE -> team.forge = level;
             case HEAL_POOL -> team.healPool = level;
+            case DRAGON_BUFF -> team.dragonBuff = level;
         }
     }
 
@@ -163,6 +165,23 @@ public class UpgradeService {
 
     private void applyEffect(Player player, PotionEffectType type, int durationTicks, int amplifier) {
         player.addPotionEffect(new PotionEffect(type, durationTicks, amplifier, true, false, true));
+    }
+
+    public void applyGeneratorSpeed(MatchSession session, Material material, int tier) {
+        if (session == null || material == null) {
+            return;
+        }
+        for (org.screamingsandals.bedwars.api.game.ItemSpawner spawner : session.game.getItemSpawners()) {
+            if (spawner == null || spawner.getItemSpawnerType() == null
+                    || spawner.getItemSpawnerType().getMaterial() != material) {
+                continue;
+            }
+            int base = Math.max(1, spawner.getItemSpawnerType().getInterval());
+            int cycle = BedwarsTimeline.adjustedGeneratorInterval(base, material == Material.DIAMOND, tier);
+            if (spawner instanceof org.screamingsandals.bedwars.game.ItemSpawner concrete) {
+                concrete.currentCycle = cycle;
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -227,7 +246,7 @@ public class UpgradeService {
 
             if (team.forge >= 3) {
                 team.emeraldTimer += 20;
-                int interval = session.isBigMode() ? 40 * 20 : 60 * 20;
+                int interval = session.isBigMode() ? 35 * 20 : 52 * 20;
                 if (team.emeraldTimer >= interval) {
                     Location dropLocation = forgeDropLocation(session, teamKey);
                     if (dropLocation != null && countNearbyEmeralds(dropLocation) < 4) {

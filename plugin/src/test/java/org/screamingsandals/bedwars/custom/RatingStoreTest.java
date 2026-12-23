@@ -35,6 +35,9 @@ class RatingStoreTest {
         assertEquals(0, data.getFinalKills());
         assertEquals(0, data.getBedBreaks());
         assertEquals(0, data.getWins());
+        assertEquals(1, data.getBedwarsLevel());
+        assertEquals(500L, data.getBedwarsExp());
+        assertEquals(1_000L, data.getBedwarsExpRequired());
 
         assertEquals(KILL, store.addKill(id, false));
         assertEquals(INITIAL + KILL, store.get(id).getRating());

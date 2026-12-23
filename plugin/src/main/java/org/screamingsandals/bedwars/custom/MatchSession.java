@@ -32,6 +32,7 @@ public class MatchSession {
     public boolean aborting;
     public long startedAtMillis;
     public boolean gameStarted;
+    public int nextTimelineEvent;
     private final Location[] teamCenters = new Location[2];
     private final Location[] teamSpawns = new Location[2];
 

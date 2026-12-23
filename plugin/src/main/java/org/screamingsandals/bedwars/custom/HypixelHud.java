@@ -36,14 +36,6 @@ import java.util.UUID;
  */
 public class HypixelHud implements Listener {
 
-    private static final String[] EVENT_NAMES = {
-            "钻石生成点", "绿宝石生成点", "钻石生成点", "绿宝石生成点",
-            "床已被摧毁", "突然死亡", "游戏结束"
-    };
-    private static final String[] EVENT_LEVELS = {"II", "II", "III", "III", "", "", ""};
-    private static final int[] EVENT_SECONDS = {
-            6 * 60, 12 * 60, 18 * 60, 24 * 60, 30 * 60, 40 * 60, 50 * 60
-    };
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("MM/dd/yy");
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
     private static final Object LOBBY_TAB_GROUP = new Object();
@@ -333,6 +325,8 @@ public class HypixelHud implements Listener {
         RatingStore.PlayerData data = runtime.ratingStore() == null ? null
                 : runtime.ratingStore().get(player.getUniqueId());
         int rating = data == null ? settings.initialRating : data.getRating();
+        String level = data == null ? BedwarsLevels.formatStar(BedwarsLevels.levelForXp(settings.initialRating))
+                : data.getBedwarsLevelBadge();
         int rank = runtime.ratingStore() == null ? 0 : runtime.ratingStore().rankOf(player.getUniqueId());
 
         List<String> lines = new ArrayList<>();
@@ -343,6 +337,7 @@ public class HypixelHud implements Listener {
         lines.add("§f状态: " + status);
         lines.add("§r");
         lines.add("§f排位分: §b" + rating + " §7(#" + rank + ")");
+        lines.add("§f等级: " + level);
         lines.add("§r");
         lines.add(runtime.settings().scoreboardServer);
         applyBoard(player, "§e§l起床战争", lines);
@@ -378,10 +373,11 @@ public class HypixelHud implements Listener {
         String bossTitle;
         BarColor bossColor;
         double progress;
+        BedwarsTimeline.Event[] events = BedwarsTimeline.EVENTS;
         if (eventIndex >= 0) {
-            int remaining = Math.max(0, EVENT_SECONDS[eventIndex] - elapsed);
-            int previous = eventIndex == 0 ? 0 : EVENT_SECONDS[eventIndex - 1];
-            int window = Math.max(1, EVENT_SECONDS[eventIndex] - previous);
+            int remaining = Math.max(0, events[eventIndex].seconds() - elapsed);
+            int previous = eventIndex == 0 ? 0 : events[eventIndex - 1].seconds();
+            int window = Math.max(1, events[eventIndex].seconds() - previous);
             progress = Math.max(0.0, Math.min(1.0, remaining / (double) window));
             eventLine = formatEventLine(eventIndex, remaining);
             bossTitle = formatEventLine(eventIndex, remaining);
@@ -418,11 +414,12 @@ public class HypixelHud implements Listener {
 
     private String formatEventLine(int eventIndex, int remaining) {
         String time = clock(remaining);
-        if (eventIndex >= 0 && eventIndex < 4) {
-            return "§7" + EVENT_NAMES[eventIndex] + "§f" + EVENT_LEVELS[eventIndex]
+        BedwarsTimeline.Event event = BedwarsTimeline.EVENTS[eventIndex];
+        if (eventIndex < 4) {
+            return "§7" + event.name() + "§f" + event.level()
                     + "§7级 §7- §a" + time;
         }
-        return "§f" + EVENT_NAMES[eventIndex] + " §7还有 §a" + time;
+        return "§f" + event.name() + " §7还有 §a" + time;
     }
 
     private String teamLine(MatchSession session, String teamKey, Player viewer) {
@@ -465,8 +462,8 @@ public class HypixelHud implements Listener {
     }
 
     private int nextEventIndex(int elapsed) {
-        for (int i = 0; i < EVENT_SECONDS.length; i++) {
-            if (elapsed < EVENT_SECONDS[i]) {
+        for (int i = 0; i < BedwarsTimeline.EVENTS.length; i++) {
+            if (elapsed < BedwarsTimeline.EVENTS[i].seconds()) {
                 return i;
             }
         }

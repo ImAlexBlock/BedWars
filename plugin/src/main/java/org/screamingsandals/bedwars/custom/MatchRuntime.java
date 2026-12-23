@@ -539,6 +539,13 @@ public class MatchRuntime implements MatchHooks {
     }
 
     @Override
+    public boolean useFakeDeath(Game game) {
+        return game != null
+                && game.getStatus() == org.screamingsandals.bedwars.api.game.GameStatus.RUNNING
+                && activeSession(game) != null;
+    }
+
+    @Override
     public void onGameStarted(Game game) {
         if (queueManager == null) {
             return;
@@ -569,7 +576,7 @@ public class MatchRuntime implements MatchHooks {
             queueManager.recordKill(game, victim);
         }
         if (gameplayListener != null) {
-            gameplayListener.handleKilled(game, victim);
+            gameplayListener.handleKilled(game, victim, finalKill);
         }
     }
 
