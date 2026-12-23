@@ -10,7 +10,7 @@ public class PlayerState {
     /** Window in which the last enemy attacker is credited for a kill. */
     public static final long COMBAT_TAG_MILLIS = 10_000L;
 
-    /** 0 = leather, 1 = chainmail, 2 = iron, 3 = diamond. */
+    /** 0 = leather, 1 = chainmail, 2 = iron, 3 = diamond, 4 = netherite. */
     public int armorTier;
     /** 0 = none, 1 = wood, 2 = iron, 3 = gold, 4 = diamond. */
     public int pickaxeTier;

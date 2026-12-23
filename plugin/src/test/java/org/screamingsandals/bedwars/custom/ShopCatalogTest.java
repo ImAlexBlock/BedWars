@@ -16,6 +16,10 @@ class ShopCatalogTest {
         assertPrice(ShopCatalog.Item.WATER_BUCKET, ShopCatalog.Currency.GOLD, 2, 3);
         assertPrice(ShopCatalog.Item.SPONGE, ShopCatalog.Currency.GOLD, 2, 3);
         assertPrice(ShopCatalog.Item.DIAMOND_SWORD, ShopCatalog.Currency.EMERALD, 4, 3);
+        assertPrice(ShopCatalog.Item.NETHERITE_SWORD, ShopCatalog.Currency.EMERALD, 8, 8);
+        assertPrice(ShopCatalog.Item.MACE, ShopCatalog.Currency.EMERALD, 10, 10);
+        assertPrice(ShopCatalog.Item.NETHERITE_ARMOR, ShopCatalog.Currency.EMERALD, 16, 16);
+        assertPrice(ShopCatalog.Item.WIND_CHARGE, ShopCatalog.Currency.IRON, 64, 64);
         assertPrice(ShopCatalog.Item.WOOL, ShopCatalog.Currency.IRON, 4, 4);
         assertPrice(ShopCatalog.Item.IRON_SWORD, ShopCatalog.Currency.GOLD, 7, 7);
         assertPrice(ShopCatalog.Item.ARROW, ShopCatalog.Currency.GOLD, 2, 2);
@@ -76,17 +80,18 @@ class ShopCatalogTest {
     void categoriesAndItemsCoverShop() {
         assertEquals(8, ShopCatalog.Category.values().length);
         assertEquals(7, ShopCatalog.items(ShopCatalog.Category.BLOCKS).size());
-        assertEquals(4, ShopCatalog.items(ShopCatalog.Category.MELEE).size());
-        assertEquals(3, ShopCatalog.items(ShopCatalog.Category.ARMOR).size());
+        assertEquals(6, ShopCatalog.items(ShopCatalog.Category.MELEE).size());
+        assertEquals(4, ShopCatalog.items(ShopCatalog.Category.ARMOR).size());
         assertEquals(3, ShopCatalog.items(ShopCatalog.Category.TOOLS).size());
         assertEquals(4, ShopCatalog.items(ShopCatalog.Category.RANGED).size());
         assertEquals(3, ShopCatalog.items(ShopCatalog.Category.POTIONS).size());
-        assertEquals(10, ShopCatalog.items(ShopCatalog.Category.UTILITY).size());
+        assertEquals(11, ShopCatalog.items(ShopCatalog.Category.UTILITY).size());
         List<ShopCatalog.Item> utility = ShopCatalog.items(ShopCatalog.Category.UTILITY);
         assertEquals(ShopCatalog.Item.GOLDEN_APPLE, utility.get(0));
         assertEquals(ShopCatalog.Item.SPONGE, utility.get(9));
         assertEquals(1, ShopCatalog.armorTier(ShopCatalog.Item.CHAINMAIL_ARMOR));
         assertEquals(2, ShopCatalog.armorTier(ShopCatalog.Item.IRON_ARMOR));
         assertEquals(3, ShopCatalog.armorTier(ShopCatalog.Item.DIAMOND_ARMOR));
+        assertEquals(4, ShopCatalog.armorTier(ShopCatalog.Item.NETHERITE_ARMOR));
     }
 }

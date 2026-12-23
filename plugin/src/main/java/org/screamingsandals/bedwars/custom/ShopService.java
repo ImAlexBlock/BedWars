@@ -168,6 +168,7 @@ public class ShopService {
                 case CHAINMAIL_ARMOR -> owned = state.armorTier >= 1;
                 case IRON_ARMOR -> owned = state.armorTier >= 2;
                 case DIAMOND_ARMOR -> owned = state.armorTier >= 3;
+                case NETHERITE_ARMOR -> owned = state.armorTier >= 4;
                 default -> {
                 }
             }
@@ -215,6 +216,10 @@ public class ShopService {
                     replaceWoodenSword(player, buildSword(Material.IRON_SWORD, session, teamKey));
             case DIAMOND_SWORD ->
                     replaceWoodenSword(player, buildSword(Material.DIAMOND_SWORD, session, teamKey));
+            case NETHERITE_SWORD ->
+                    replaceWoodenSword(player, buildSword(Material.NETHERITE_SWORD, session, teamKey));
+            case MACE ->
+                    replaceWoodenSword(player, buildMace());
             case PICKAXE -> {
                 state.pickaxeTier = Math.min(4, state.pickaxeTier + 1);
                 replaceTool(player, true, buildTool(ShopCatalog.PICKAXES[state.pickaxeTier - 1], session, teamKey));
@@ -227,7 +232,7 @@ public class ShopService {
                 state.shears = true;
                 giveItem(player, buildShears());
             }
-            case CHAINMAIL_ARMOR, IRON_ARMOR, DIAMOND_ARMOR -> {
+            case CHAINMAIL_ARMOR, IRON_ARMOR, DIAMOND_ARMOR, NETHERITE_ARMOR -> {
                 state.armorTier = ShopCatalog.armorTier(item);
                 applyArmor(player, session);
             }
@@ -353,6 +358,10 @@ public class ShopService {
         Material legsMaterial;
         Material bootsMaterial;
         switch (state.armorTier) {
+            case 4 -> {
+                legsMaterial = Material.NETHERITE_LEGGINGS;
+                bootsMaterial = Material.NETHERITE_BOOTS;
+            }
             case 3 -> {
                 legsMaterial = Material.DIAMOND_LEGGINGS;
                 bootsMaterial = Material.DIAMOND_BOOTS;
@@ -534,6 +543,8 @@ public class ShopService {
             case STONE_SWORD -> buildSword(Material.STONE_SWORD, session, teamKey);
             case IRON_SWORD -> buildSword(Material.IRON_SWORD, session, teamKey);
             case DIAMOND_SWORD -> buildSword(Material.DIAMOND_SWORD, session, teamKey);
+            case NETHERITE_SWORD -> buildSword(Material.NETHERITE_SWORD, session, teamKey);
+            case MACE -> buildMace();
             case KNOCKBACK_STICK -> knockbackStick();
             case BOW -> buildBow(0, 0);
             case POWER_BOW -> buildBow(1, 0);
@@ -545,6 +556,8 @@ public class ShopService {
             case GOLDEN_APPLE -> new ItemStack(Material.GOLDEN_APPLE, item.amount);
             case ENDER_PEARL -> new ItemStack(Material.ENDER_PEARL, item.amount);
             case SPONGE -> customItem(new ItemStack(Material.SPONGE, item.amount), item, Messages.SHOP_SPONGE_LORE);
+            case WIND_CHARGE -> customItem(new ItemStack(Material.WIND_CHARGE, item.amount), item,
+                    Messages.SHOP_WIND_CHARGE_LORE);
             case BEDBUG -> customItem(new ItemStack(Material.SNOWBALL, 1), item, Messages.SHOP_BEDBUG_LORE);
             case DREAM_DEFENDER -> customItem(new ItemStack(Material.IRON_GOLEM_SPAWN_EGG, 1), item,
                     Messages.SHOP_DREAM_DEFENDER_LORE);
@@ -556,7 +569,8 @@ public class ShopService {
             case SHEARS -> buildShears();
             case PICKAXE -> buildTool(ShopCatalog.PICKAXES[0], session, teamKey);
             case AXE -> buildTool(ShopCatalog.AXES[0], session, teamKey);
-            case CHAINMAIL_ARMOR, IRON_ARMOR, DIAMOND_ARMOR -> new ItemStack(Material.valueOf(item.iconMaterial));
+            case CHAINMAIL_ARMOR, IRON_ARMOR, DIAMOND_ARMOR, NETHERITE_ARMOR ->
+                    new ItemStack(Material.valueOf(item.iconMaterial));
         };
     }
 
@@ -589,6 +603,16 @@ public class ShopService {
             if (team != null && team.sharpness > 0) {
                 meta.addEnchant(Enchantment.SHARPNESS, team.sharpness, true);
             }
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
+    private ItemStack buildMace() {
+        ItemStack stack = new ItemStack(Material.MACE);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            meta.setUnbreakable(true);
             stack.setItemMeta(meta);
         }
         return stack;

@@ -140,6 +140,7 @@ public final class Messages {
     public static final String SHOP_BRIDGE_EGG_LORE = "§7投掷后生成队伍羊毛桥";
     public static final String SHOP_MAGIC_MILK_LORE = "§7饮用后 30 秒内免疫陷阱";
     public static final String SHOP_SPONGE_LORE = "§7放置后吸收附近的水";
+    public static final String SHOP_WIND_CHARGE_LORE = "§7右键投掷风弹";
     public static final String SHOP_SPEED_POTION_LORE = "§9速度 II（45 秒）";
     public static final String SHOP_JUMP_POTION_LORE = "§9跳跃提升 V（45 秒）";
     public static final String SHOP_INVISIBILITY_POTION_LORE = "§9隐身（30 秒）";

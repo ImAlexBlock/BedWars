@@ -114,11 +114,14 @@ public final class ShopCatalog {
         STONE_SWORD(Category.MELEE, "石剑", 1, Currency.IRON, 10, "STONE_SWORD"),
         IRON_SWORD(Category.MELEE, "铁剑", 1, Currency.GOLD, 7, "IRON_SWORD"),
         DIAMOND_SWORD(Category.MELEE, "钻石剑", 1, Currency.EMERALD, 4, "DIAMOND_SWORD"),
+        NETHERITE_SWORD(Category.MELEE, "下界合金剑", 1, Currency.EMERALD, 8, "NETHERITE_SWORD"),
+        MACE(Category.MELEE, "重锤", 1, Currency.EMERALD, 10, "MACE"),
         KNOCKBACK_STICK(Category.MELEE, "击退木棍", 1, Currency.GOLD, 5, "STICK"),
 
         CHAINMAIL_ARMOR(Category.ARMOR, "锁链护甲", 1, Currency.IRON, 24, "CHAINMAIL_CHESTPLATE"),
         IRON_ARMOR(Category.ARMOR, "铁护甲", 1, Currency.GOLD, 12, "IRON_CHESTPLATE"),
         DIAMOND_ARMOR(Category.ARMOR, "钻石护甲", 1, Currency.EMERALD, 6, "DIAMOND_CHESTPLATE"),
+        NETHERITE_ARMOR(Category.ARMOR, "下界合金装备", 1, Currency.EMERALD, 16, "NETHERITE_CHESTPLATE"),
 
         SHEARS(Category.TOOLS, "剪刀", 1, Currency.IRON, 20, "SHEARS"),
         PICKAXE(Category.TOOLS, "镐", 1, Currency.IRON, 10, "WOODEN_PICKAXE"),
@@ -142,7 +145,8 @@ public final class ShopCatalog {
         WATER_BUCKET(Category.UTILITY, "水桶", 1, Currency.GOLD, 2, "WATER_BUCKET"),
         BRIDGE_EGG(Category.UTILITY, "搭桥蛋", 1, Currency.EMERALD, 1, "EGG"),
         MAGIC_MILK(Category.UTILITY, "魔法牛奶", 1, Currency.GOLD, 4, "MILK_BUCKET"),
-        SPONGE(Category.UTILITY, "海绵", 4, Currency.GOLD, 2, "SPONGE");
+        SPONGE(Category.UTILITY, "海绵", 4, Currency.GOLD, 2, "SPONGE"),
+        WIND_CHARGE(Category.UTILITY, "风弹", 1, Currency.IRON, 64, "WIND_CHARGE");
 
         public final Category category;
         public final String displayName;
@@ -211,6 +215,7 @@ public final class ShopCatalog {
             case CHAINMAIL_ARMOR -> 1;
             case IRON_ARMOR -> 2;
             case DIAMOND_ARMOR -> 3;
+            case NETHERITE_ARMOR -> 4;
             default -> 0;
         };
     }
