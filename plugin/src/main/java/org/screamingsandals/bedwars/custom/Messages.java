@@ -66,6 +66,17 @@ public final class Messages {
     public static final String LOBBY_ITEM_LORE = "§7右键返回大厅服务器";
     public static final String PLAY_AGAIN_ITEM_NAME = "§a再来一局";
     public static final String PLAY_AGAIN_ITEM_LORE = "§7右键离开当前对局并重新匹配";
+    public static final String RECONNECT_ITEM_NAME = "§a重新加入菜单";
+    public static final String RECONNECT_ITEM_LORE = "§7右键打开重连菜单";
+    public static final String RECONNECT_MENU_TITLE = "§8重新连接对局";
+    public static final String RECONNECT_REJOIN_NAME = "§a重新加入对局";
+    public static final String RECONNECT_REJOIN_LORE = "§7点击重新加入上一局（需等待 10 秒重生）";
+    public static final String RECONNECT_REMATCH_NAME = "§e重新匹配";
+    public static final String RECONNECT_REMATCH_LORE = "§7放弃上一局并加入新的匹配队列";
+    public static final String RECONNECT_RESPAWN_START = "§a正在重新加入对局，将在 §e%s% §a秒后重生！";
+    public static final String RECONNECT_BED_LOST = "§e你所在队伍的床已被破坏，无法重新加入，你现在为观战者。";
+    public static final String RECONNECT_MATCH_ENDED = "§c上一局对局已经结束。";
+    public static final String RECONNECT_NO_BED_SPECTATING = "§e你所在队伍的床已被破坏，你现在正在观战上一局对局。";
 
     public static final String SHOP_TITLE = "§8物品商店";
     public static final String UPGRADE_TITLE = "§8升级与陷阱";
@@ -90,7 +101,8 @@ public final class Messages {
     public static final String SHOP_NOT_IN_TEAM = "§c你不属于任何队伍，无法购买。";
     public static final String SHOP_INSUFFICIENT = "§c材料不足！需要 %n% 个%currency%。";
     public static final String SHOP_ALREADY_OWNED = "§a已拥有该物品。";
-    public static final String KILL_RESOURCE_GAIN = "§a+%n% %item%";
+    public static final String KILL_RESOURCE_GAIN = "%color%+%n% %item%";
+    public static final String ENDER_CHEST_DROPPED = "§e%player% §7的末影箱物品已掉落在基地资源点！";
     public static final String DEATH_KILLED = "§7玩家 %killer%§7 杀了 %victim%§7！";
     public static final String DEATH_SELF = "§7玩家 %victim%§7 死了！";
     public static final String DEATH_VOID_SELF = "§7%victim%§7 掉入了虚空。";
@@ -164,7 +176,6 @@ public final class Messages {
     public static final String SHOP_SPEED_POTION_LORE = "§9速度 II（45 秒）";
     public static final String SHOP_JUMP_POTION_LORE = "§9跳跃提升 V（45 秒）";
     public static final String SHOP_INVISIBILITY_POTION_LORE = "§9隐身（30 秒）";
-    public static final String SHOP_KNOCKBACK_STICK_LORE = "§7击退 I";
     public static final String SHOP_SHEARS_LORE = "§7永久保留，死亡不丢失";
     public static final String SHOP_PERMANENT_ARMOR_LORE = "§7永久保留，死亡不丢失";
 

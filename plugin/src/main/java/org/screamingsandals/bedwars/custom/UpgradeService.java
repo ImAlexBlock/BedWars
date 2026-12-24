@@ -206,7 +206,10 @@ public class UpgradeService {
             List<Player> enemies = new ArrayList<>();
             for (UUID id : session.roster) {
                 Player player = Bukkit.getPlayer(id);
-                if (player == null || !player.isOnline() || player.isDead()) {
+                if (player == null || !player.isOnline() || player.isDead()
+                        || runtime.gameOf(player) != session.game
+                        || session.game.isSpectator(player)
+                        || session.game.getTeamOfPlayer(player) == null) {
                     continue;
                 }
                 String playerTeam = session.teamKey(player);

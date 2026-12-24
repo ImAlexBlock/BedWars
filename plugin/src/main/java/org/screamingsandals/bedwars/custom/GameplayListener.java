@@ -8,6 +8,8 @@ import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Chest;
@@ -48,6 +50,7 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
@@ -186,6 +189,10 @@ public class GameplayListener implements Listener {
 
     private static final long RESPAWN_PROTECTION_MILLIS = 3000L;
     private static final int DEFAULT_RESPAWN_SECONDS = 5;
+    public static final int RECONNECT_RESPAWN_SECONDS = 10;
+    /** Hypixel 1.8.9 natural regeneration: +1 HP (half a heart) every 4 seconds. */
+    public static final long NATURAL_REGEN_INTERVAL_MILLIS = 4_000L;
+    public static final double NATURAL_REGEN_AMOUNT = 1.0;
 
     private final MatchRuntime runtime;
     private final ShopService shopService;
@@ -371,13 +378,33 @@ public class GameplayListener implements Listener {
         state.respawnAt = 0L;
         state.lastRespawnSecond = -1;
         state.respawnProtectedUntil = System.currentTimeMillis() + RESPAWN_PROTECTION_MILLIS;
+        state.nextNaturalRegenAt = 0L;
         state.clearAttack();
         player.setFireTicks(0);
         player.setFallDistance(0f);
+        player.setFoodLevel(20);
+        player.setExhaustion(0f);
         footstepTracker.clear(player.getUniqueId());
         shopService.rebuildRespawnKit(player, session);
         player.sendTitle(Messages.RESPAWNED_TITLE, "", 0, 30, 10);
         player.sendMessage(Messages.RESPAWNED);
+    }
+
+    public void startReconnectRespawn(Player player, MatchSession session) {
+        if (player == null || session == null || !session.hasPlayer(player.getUniqueId())) {
+            return;
+        }
+        PlayerState state = session.playerState(player.getUniqueId());
+        state.respawnProtectedUntil = 0L;
+        state.nextNaturalRegenAt = 0L;
+        state.invisibilityArmorHidden = false;
+        state.clearAttack();
+        footstepTracker.clear(player.getUniqueId());
+        state.respawnAt = System.currentTimeMillis() + RECONNECT_RESPAWN_SECONDS * 1000L;
+        state.lastRespawnSecond = -1;
+        player.sendMessage(Messages.fmt(Messages.RECONNECT_RESPAWN_START,
+                "%s%", String.valueOf(RECONNECT_RESPAWN_SECONDS)));
+        showRespawnCountdown(player, RECONNECT_RESPAWN_SECONDS, state);
     }
 
     public void handleKilled(Game game, Player victim, boolean finalKill) {
@@ -401,12 +428,14 @@ public class GameplayListener implements Listener {
             state.axeTier--;
         }
         state.respawnProtectedUntil = 0L;
+        state.nextNaturalRegenAt = 0L;
         state.invisibilityArmorHidden = false;
         state.clearAttack();
         footstepTracker.clear(victim.getUniqueId());
         if (finalKill) {
             state.respawnAt = 0L;
             state.lastRespawnSecond = -1;
+            dropEnderChestAtTeamGenerator(session, victim);
             if (victim.isOnline()) {
                 victim.sendTitle("§c§l你已阵亡！", "§f你现在是观战者。", 0, 60, 20);
             }
@@ -510,6 +539,7 @@ public class GameplayListener implements Listener {
     private void transferResources(Player victim, Player killer) {
         Material[] materials = {Material.IRON_INGOT, Material.GOLD_INGOT, Material.DIAMOND, Material.EMERALD};
         String[] names = {"铁锭", "金锭", "钻石", "绿宝石"};
+        String[] colors = {"§f", "§6", "§b", "§2"};
         for (int i = 0; i < materials.length; i++) {
             int amount = ShopService.countMaterial(victim, materials[i]);
             if (amount <= 0) {
@@ -520,8 +550,85 @@ public class GameplayListener implements Listener {
                 killer.getWorld().dropItem(killer.getLocation(), leftover);
             }
             killer.sendMessage(Messages.fmt(Messages.KILL_RESOURCE_GAIN,
-                    "%n%", String.valueOf(amount), "%item%", names[i]));
+                    "%color%", colors[i], "%n%", String.valueOf(amount), "%item%", names[i]));
         }
+    }
+
+    private void dropEnderChestAtTeamGenerator(MatchSession session, Player victim) {
+        Inventory enderChest = victim.getEnderChest();
+        List<ItemStack> contents = new ArrayList<>();
+        for (ItemStack stack : enderChest.getContents()) {
+            if (stack != null && !stack.getType().isAir() && stack.getAmount() > 0) {
+                contents.add(stack.clone());
+            }
+        }
+        enderChest.clear();
+        if (contents.isEmpty()) {
+            return;
+        }
+        String teamKey = session.teamKey(victim);
+        Location dropLocation = teamGeneratorLocation(session, teamKey);
+        if (dropLocation == null || dropLocation.getWorld() == null) {
+            return;
+        }
+        Location target = dropLocation.clone().add(0.0, 0.5, 0.0);
+        for (ItemStack stack : contents) {
+            target.getWorld().dropItemNaturally(target, stack);
+        }
+        String notice = Messages.fmt(Messages.ENDER_CHEST_DROPPED,
+                "%player%", teamColor(session, victim) + victim.getName());
+        for (UUID id : session.roster) {
+            if (id.equals(victim.getUniqueId()) || !teamKey.equals(session.teamKey(id))) {
+                continue;
+            }
+            Player teammate = Bukkit.getPlayer(id);
+            if (teammate != null && teammate.isOnline()
+                    && runtime.gameOf(teammate) == session.game
+                    && session.game.getTeamOfPlayer(teammate) != null) {
+                teammate.sendMessage(notice);
+            }
+        }
+    }
+
+    private Location teamGeneratorLocation(MatchSession session, String teamKey) {
+        if (session == null || teamKey == null) {
+            return null;
+        }
+        for (org.screamingsandals.bedwars.api.game.ItemSpawner spawner : session.game.getItemSpawners()) {
+            if (spawner == null || spawner.getLocation() == null || spawner.getTeam() == null) {
+                continue;
+            }
+            if (teamKey.equals(MatchSession.teamKeyOf(spawner.getTeam()))) {
+                return spawner.getLocation().clone();
+            }
+        }
+        Location spawn = session.teamSpawn(teamKey);
+        if (spawn != null && spawn.getWorld() != null) {
+            Location nearest = null;
+            double bestDistance = 16.0 * 16.0;
+            for (org.screamingsandals.bedwars.api.game.ItemSpawner spawner : session.game.getItemSpawners()) {
+                if (spawner == null || spawner.getLocation() == null || spawner.getItemSpawnerType() == null) {
+                    continue;
+                }
+                Material material = spawner.getItemSpawnerType().getMaterial();
+                if (material != Material.IRON_INGOT && material != Material.GOLD_INGOT) {
+                    continue;
+                }
+                Location loc = spawner.getLocation();
+                if (!spawn.getWorld().equals(loc.getWorld())) {
+                    continue;
+                }
+                double distance = spawn.distanceSquared(loc);
+                if (distance <= bestDistance) {
+                    bestDistance = distance;
+                    nearest = loc.clone();
+                }
+            }
+            if (nearest != null) {
+                return nearest;
+            }
+        }
+        return spawn;
     }
 
     @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
@@ -697,7 +804,14 @@ public class GameplayListener implements Listener {
         if (held == null || held.getType() == Material.AIR) {
             return;
         }
-        if (isChestDepositBlocked(held)) {
+        // Never quick-deposit any sword via left-click (prevents accidental
+        // deposits while fighting near an ender chest); players can still
+        // place non-wooden swords inside by opening the ender chest GUI.
+        if (held.getType().name().endsWith("_SWORD")) {
+            return;
+        }
+        boolean enderChest = type == Material.ENDER_CHEST;
+        if (isChestDepositBlocked(held, enderChest)) {
             player.sendMessage(Messages.CHEST_DEPOSIT_BLOCKED);
             return;
         }
@@ -745,6 +859,9 @@ public class GameplayListener implements Listener {
             }
         }
         if (moved > 0) {
+            if (held.getType().name().endsWith("_SWORD")) {
+                scheduleEnsureSword(player, session);
+            }
             player.playSound(player.getLocation(), Sound.BLOCK_CHEST_CLOSE, 1.0f, 1.0f);
             player.sendMessage(Messages.fmt(Messages.CHEST_DEPOSITED,
                     "%n%", String.valueOf(moved), "%name%", targetName));
@@ -755,16 +872,16 @@ public class GameplayListener implements Listener {
 
     /**
      * Permanent tools/equipment and items with left-click actions must never be
-     * deposited into chests. Swords are ordinary inventory items (only the
-     * starter wooden sword stays blocked).
+     * deposited into chests. Non-wooden swords may be stored in an ender chest,
+     * while the starter wooden sword stays blocked everywhere.
      */
-    private static boolean isChestDepositBlocked(ItemStack stack) {
+    private static boolean isChestDepositBlocked(ItemStack stack, boolean enderChest) {
         if (stack == null || stack.getType() == Material.AIR) {
             return false;
         }
         Material material = stack.getType();
         if (material.name().endsWith("_SWORD")) {
-            return true;
+            return !enderChest || material == Material.WOODEN_SWORD;
         }
         if (ShopService.isPermanentGear(stack)) {
             return true;
@@ -1248,12 +1365,10 @@ public class GameplayListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        if (event.getFoodLevel() >= player.getFoodLevel()) {
-            return;
-        }
-        MatchSession session = shopService.sessionOf(player);
-        if (session == null || !session.gameStarted) {
+        if (event.getFoodLevel() < 20) {
             event.setCancelled(true);
+            player.setFoodLevel(20);
+            player.setExhaustion(0f);
         }
     }
 
@@ -1336,7 +1451,11 @@ public class GameplayListener implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (!(event.getWhoClicked() instanceof Player player) || shopService.sessionOf(player) == null) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        MatchSession session = shopService.sessionOf(player);
+        if (session == null) {
             return;
         }
         InventoryType type = top.getType();
@@ -1347,24 +1466,37 @@ public class GameplayListener implements Listener {
         if (clicked == null) {
             return;
         }
+        boolean enderChest = type == InventoryType.ENDER_CHEST;
         boolean clickedTop = clicked.equals(top);
         if (event.isShiftClick()) {
-            if (!clickedTop && isChestDepositBlocked(event.getCurrentItem())) {
+            if (!clickedTop && isChestDepositBlocked(event.getCurrentItem(), enderChest)) {
                 event.setCancelled(true);
+                return;
+            }
+            if (enderChest) {
+                scheduleEnsureSword(player, session);
             }
             return;
         }
         if (event.getAction() == InventoryAction.HOTBAR_SWAP) {
             if (clickedTop) {
                 int hotbar = event.getHotbarButton();
-                if (hotbar >= 0 && isChestDepositBlocked(player.getInventory().getItem(hotbar))) {
+                if (hotbar >= 0 && isChestDepositBlocked(player.getInventory().getItem(hotbar), enderChest)) {
                     event.setCancelled(true);
+                    return;
                 }
+            }
+            if (enderChest) {
+                scheduleEnsureSword(player, session);
             }
             return;
         }
-        if (clickedTop && isChestDepositBlocked(event.getCursor())) {
+        if (clickedTop && isChestDepositBlocked(event.getCursor(), enderChest)) {
             event.setCancelled(true);
+            return;
+        }
+        if (enderChest) {
+            scheduleEnsureSword(player, session);
         }
     }
 
@@ -1375,26 +1507,76 @@ public class GameplayListener implements Listener {
         if (type != InventoryType.CHEST && type != InventoryType.ENDER_CHEST) {
             return;
         }
-        if (!(event.getWhoClicked() instanceof Player player) || shopService.sessionOf(player) == null) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        if (!isChestDepositBlocked(event.getOldCursor())) {
+        MatchSession session = shopService.sessionOf(player);
+        if (session == null) {
             return;
         }
-        int topSize = top.getSize();
-        for (int rawSlot : event.getRawSlots()) {
-            if (rawSlot < topSize) {
-                event.setCancelled(true);
-                return;
+        boolean enderChest = type == InventoryType.ENDER_CHEST;
+        if (isChestDepositBlocked(event.getOldCursor(), enderChest)) {
+            int topSize = top.getSize();
+            for (int rawSlot : event.getRawSlots()) {
+                if (rawSlot < topSize) {
+                    event.setCancelled(true);
+                    return;
+                }
             }
+        }
+        if (enderChest) {
+            scheduleEnsureSword(player, session);
+        }
+    }
+
+    @EventHandler
+    public void onEnderChestClose(InventoryCloseEvent event) {
+        if (event.getInventory().getType() != InventoryType.ENDER_CHEST) {
+            return;
+        }
+        if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+        MatchSession session = shopService.sessionOf(player);
+        if (session != null) {
+            scheduleEnsureSword(player, session);
         }
     }
 
     @EventHandler
     public void onDrop(PlayerDropItemEvent event) {
-        if (ShopService.isPermanentGear(event.getItemDrop().getItemStack())) {
+        ItemStack dropped = event.getItemDrop().getItemStack();
+        if (ShopService.isPermanentGear(dropped)) {
             event.setCancelled(true);
+            return;
         }
+        if (dropped.getType().name().endsWith("_SWORD")) {
+            Player player = event.getPlayer();
+            MatchSession session = shopService.sessionOf(player);
+            if (session != null) {
+                scheduleEnsureSword(player, session);
+            }
+        }
+    }
+
+    private void scheduleEnsureSword(Player player, MatchSession session) {
+        if (player == null || session == null) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(runtime.main(), () -> {
+            if (!player.isOnline() || player.isDead()) {
+                return;
+            }
+            if (!session.gameStarted || ShopService.isMatchEnding(session)) {
+                return;
+            }
+            if (runtime.gameOf(player) != session.game
+                    || session.game.isSpectator(player)
+                    || session.game.getTeamOfPlayer(player) == null) {
+                return;
+            }
+            shopService.ensureStarterSword(player, session);
+        });
     }
 
     @EventHandler
@@ -1825,7 +2007,8 @@ public class GameplayListener implements Listener {
         for (UUID id : session.roster) {
             Player player = Bukkit.getPlayer(id);
             if (player == null || !player.isOnline() || player.isDead()
-                    || player.getGameMode() == GameMode.SPECTATOR) {
+                    || player.getGameMode() == GameMode.SPECTATOR
+                    || session.game.isSpectator(player)) {
                 continue;
             }
             PlayerState state = session.playerState(id);
@@ -1856,6 +2039,50 @@ public class GameplayListener implements Listener {
     // ------------------------------------------------------------------
     // Tick tasks
     // ------------------------------------------------------------------
+
+    private void tickNaturalRegen(long now) {
+        for (MatchSession session : runtime.activeSessions()) {
+            if (!session.gameStarted || ShopService.isMatchEnding(session)) {
+                continue;
+            }
+            for (UUID id : session.roster) {
+                PlayerState state = session.playerState(id);
+                Player player = Bukkit.getPlayer(id);
+                if (player == null || !player.isOnline() || player.isDead()
+                        || player.getGameMode() == GameMode.SPECTATOR
+                        || runtime.gameOf(player) != session.game
+                        || session.game.isSpectator(player)
+                        || session.game.getTeamOfPlayer(player) == null) {
+                    state.nextNaturalRegenAt = 0L;
+                    continue;
+                }
+                if (player.getFoodLevel() < 20) {
+                    player.setFoodLevel(20);
+                    player.setExhaustion(0f);
+                }
+                double maxHealth = maxHealthOf(player);
+                double health = player.getHealth();
+                if (health <= 0.0 || health >= maxHealth) {
+                    state.nextNaturalRegenAt = 0L;
+                    continue;
+                }
+                if (state.nextNaturalRegenAt <= 0L) {
+                    state.nextNaturalRegenAt = now + NATURAL_REGEN_INTERVAL_MILLIS;
+                    continue;
+                }
+                if (now >= state.nextNaturalRegenAt) {
+                    double healed = Math.min(maxHealth, health + NATURAL_REGEN_AMOUNT);
+                    player.setHealth(healed);
+                    state.nextNaturalRegenAt = healed >= maxHealth ? 0L : now + NATURAL_REGEN_INTERVAL_MILLIS;
+                }
+            }
+        }
+    }
+
+    private static double maxHealthOf(Player player) {
+        AttributeInstance attr = player.getAttribute(Attribute.MAX_HEALTH);
+        return attr == null ? 20.0 : attr.getValue();
+    }
 
     private void tickRespawns(long now) {
         for (MatchSession session : runtime.activeSessions()) {
@@ -2105,7 +2332,8 @@ public class GameplayListener implements Listener {
                 if (!player.getWorld().equals(world)) {
                     continue;
                 }
-                if (player.getGameMode() == GameMode.SPECTATOR) {
+                if (player.getGameMode() == GameMode.SPECTATOR
+                        || monster.session.game.isSpectator(player)) {
                     continue;
                 }
                 String teamKey = monster.session.teamKey(player);
@@ -2134,7 +2362,8 @@ public class GameplayListener implements Listener {
                 if (state.invisibilityArmorHidden && !player.hasPotionEffect(PotionEffectType.INVISIBILITY)) {
                     state.invisibilityArmorHidden = false;
                     footstepTracker.clear(id);
-                    if (player.getGameMode() != GameMode.SPECTATOR) {
+                    if (player.getGameMode() != GameMode.SPECTATOR
+                            && !session.game.isSpectator(player)) {
                         shopService.applyArmor(player, session);
                     }
                     continue;
@@ -2142,7 +2371,8 @@ public class GameplayListener implements Listener {
                 if (!state.invisibilityArmorHidden
                         || !player.hasPotionEffect(PotionEffectType.INVISIBILITY)
                         || !session.gameStarted
-                        || player.getGameMode() == GameMode.SPECTATOR) {
+                        || player.getGameMode() == GameMode.SPECTATOR
+                        || session.game.isSpectator(player)) {
                     footstepTracker.clear(id);
                     continue;
                 }
@@ -2171,6 +2401,7 @@ public class GameplayListener implements Listener {
     private void tick() {
         long now = System.currentTimeMillis();
         tickRespawns(now);
+        tickNaturalRegen(now);
         tickTimeline();
         tickInvisibility(now);
         pendingThrows.entrySet().removeIf(entry -> now - entry.getValue().createdAt > 1500L);

@@ -56,6 +56,8 @@ public class MatchRuntime implements MatchHooks {
     private UpgradeService upgradeService;
     private ShopMenu shopMenu;
     private UpgradeMenu upgradeMenu;
+    private ReconnectMenu reconnectMenu;
+    private SpectatorListener spectatorListener;
     private GameplayListener gameplayListener;
     private GeneratorSplit generatorSplit;
     private ChatService chatService;
@@ -185,11 +187,15 @@ public class MatchRuntime implements MatchHooks {
         upgradeService = new UpgradeService(this, shopService);
         shopMenu = new ShopMenu(shopService);
         upgradeMenu = new UpgradeMenu(shopService, upgradeService);
+        reconnectMenu = new ReconnectMenu(this);
+        spectatorListener = new SpectatorListener(this);
         gameplayListener = new GameplayListener(this, shopService, shopMenu, upgradeMenu);
         generatorSplit = new GeneratorSplit(this, shopService);
         afkMonitor = new AfkMonitor(this);
         main.getServer().getPluginManager().registerEvents(shopMenu, main);
         main.getServer().getPluginManager().registerEvents(upgradeMenu, main);
+        main.getServer().getPluginManager().registerEvents(reconnectMenu, main);
+        main.getServer().getPluginManager().registerEvents(spectatorListener, main);
         main.getServer().getPluginManager().registerEvents(gameplayListener, main);
         main.getServer().getPluginManager().registerEvents(generatorSplit, main);
         main.getServer().getPluginManager().registerEvents(chatService, main);
@@ -295,6 +301,10 @@ public class MatchRuntime implements MatchHooks {
 
     public LobbyService lobbyService() {
         return lobbyService;
+    }
+
+    public ReconnectMenu reconnectMenu() {
+        return reconnectMenu;
     }
 
     public HypixelHud hypixelHud() {
@@ -584,6 +594,7 @@ public class MatchRuntime implements MatchHooks {
     public void onTargetBlockDestroyed(Game game, @Nullable Player broker, Team team) {
         if (queueManager != null) {
             queueManager.recordBedBreak(game, broker);
+            queueManager.handleBedDestroyed(game, team);
         }
     }
 

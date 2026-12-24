@@ -45,6 +45,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.MetadataValue;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.screamingsandals.bedwars.Main;
+import org.screamingsandals.bedwars.custom.ReconnectMenu;
 import org.screamingsandals.bedwars.api.APIUtils;
 import org.screamingsandals.bedwars.api.RunningTeam;
 import org.screamingsandals.bedwars.api.boss.StatusBar;
@@ -1025,6 +1026,9 @@ public class PlayerListener implements Listener {
             GamePlayer gProfile = Main.getPlayerGameProfile(player);
             if (gProfile.getGame().getStatus() == GameStatus.RUNNING) {
                 if (gProfile.isSpectator) {
+                    if (ReconnectMenu.isReconnectInventory(event.getInventory())) {
+                        return;
+                    }
                     event.setCancelled(event.getInventory().getType() != InventoryType.PLAYER);
                     return;
                 }

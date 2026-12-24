@@ -475,6 +475,49 @@ public class ShopService {
         applyArmor(player, session);
     }
 
+    public void ensureStarterSword(Player player, MatchSession session) {
+        if (player == null || !player.isOnline() || player.isDead() || session == null) {
+            return;
+        }
+        String teamKey = session.teamKey(player);
+        if (teamKey == null) {
+            return;
+        }
+        PlayerInventory inventory = player.getInventory();
+        boolean hasWoodSword = false;
+        boolean hasBetterSword = false;
+        for (ItemStack stack : inventory.getContents()) {
+            if (stack == null || stack.getType().isAir()) {
+                continue;
+            }
+            Material type = stack.getType();
+            if (type == Material.WOODEN_SWORD) {
+                hasWoodSword = true;
+            } else if (type.name().endsWith("_SWORD")) {
+                hasBetterSword = true;
+            }
+        }
+        ItemStack cursor = player.getItemOnCursor();
+        if (cursor != null && !cursor.getType().isAir()) {
+            Material cursorType = cursor.getType();
+            if (cursorType == Material.WOODEN_SWORD) {
+                hasWoodSword = true;
+            } else if (cursorType.name().endsWith("_SWORD")) {
+                hasBetterSword = true;
+            }
+        }
+        if (hasBetterSword && hasWoodSword) {
+            for (int i = 0; i < inventory.getSize(); i++) {
+                ItemStack stack = inventory.getItem(i);
+                if (stack != null && stack.getType() == Material.WOODEN_SWORD) {
+                    inventory.setItem(i, null);
+                }
+            }
+        } else if (!hasBetterSword && !hasWoodSword) {
+            giveItem(player, woodenSword(session, teamKey));
+        }
+    }
+
     private ItemStack woodenSword(MatchSession session, String teamKey) {
         ItemStack stack = new ItemStack(Material.WOODEN_SWORD);
         ItemMeta meta = stack.getItemMeta();
@@ -622,7 +665,6 @@ public class ShopService {
         ItemStack stack = new ItemStack(Material.STICK);
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {
-            meta.setLore(List.of(Messages.SHOP_KNOCKBACK_STICK_LORE));
             meta.addEnchant(Enchantment.KNOCKBACK, 1, true);
             stack.setItemMeta(meta);
         }

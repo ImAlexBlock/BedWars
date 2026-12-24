@@ -41,6 +41,10 @@ public class PlayerState {
     public long lastDamageAt;
     /** Epoch millis of the last fireball launch. */
     public long lastFireballAt;
+    /** True once the player explicitly chose rematch/play-again and opted out of reconnecting. */
+    public boolean reconnectOptedOut;
+    /** Epoch millis when the next 1.8.9-style natural regen tick heals +1 HP; 0 when at full health. */
+    public long nextNaturalRegenAt;
 
     public boolean isTrapImmune(long now) {
         return now < trapImmuneUntil;

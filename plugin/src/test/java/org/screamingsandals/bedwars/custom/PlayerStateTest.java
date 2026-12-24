@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlayerStateTest {
 
@@ -38,5 +40,19 @@ class PlayerStateTest {
         state.recordAttack(attacker, 1_000L);
         state.clearAttack();
         assertNull(state.recentAttacker(1_000L));
+    }
+
+    @Test
+    void reconnectDefaultsAndConstants() {
+        PlayerState state = new PlayerState();
+        assertFalse(state.reconnectOptedOut);
+        state.reconnectOptedOut = true;
+        assertTrue(state.reconnectOptedOut);
+        assertEquals(10, GameplayListener.RECONNECT_RESPAWN_SECONDS);
+        assertEquals(27, ReconnectMenu.SIZE);
+        assertEquals(11, ReconnectMenu.REJOIN_SLOT);
+        assertEquals(15, ReconnectMenu.REMATCH_SLOT);
+        assertEquals(4_000L, GameplayListener.NATURAL_REGEN_INTERVAL_MILLIS);
+        assertEquals(1.0, GameplayListener.NATURAL_REGEN_AMOUNT);
     }
 }

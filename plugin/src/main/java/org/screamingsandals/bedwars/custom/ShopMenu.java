@@ -211,6 +211,9 @@ public class ShopMenu implements Listener {
         shopService.stylePotionIcon(stack, item);
         ItemMeta meta = stack.getItemMeta();
         if (meta != null) {
+            if (item == ShopCatalog.Item.KNOCKBACK_STICK) {
+                meta.addEnchant(org.bukkit.enchantments.Enchantment.KNOCKBACK, 1, true);
+            }
             meta.setDisplayName("§e" + offer.displayName);
             List<String> lore = new ArrayList<>();
             if (offer.price != null) {

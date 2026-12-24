@@ -1,5 +1,6 @@
 package org.screamingsandals.bedwars.custom;
 
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -18,6 +19,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.scheduler.BukkitTask;
+import org.screamingsandals.bedwars.api.game.ItemSpawner;
 import org.screamingsandals.bedwars.game.Game;
 
 import java.util.HashMap;
@@ -32,6 +34,10 @@ import java.util.UUID;
  * removed from the match after five more seconds without activity.
  */
 public class AfkMonitor implements Listener {
+
+    private static final double GENERATOR_RADIUS_HORIZONTAL_SQ = 3.0 * 3.0;
+    private static final double GENERATOR_MIN_DY = -1.5;
+    private static final double GENERATOR_MAX_DY = 3.0;
 
     private final MatchRuntime runtime;
     private final Map<UUID, AfkTracker> trackers = new HashMap<>();
@@ -64,7 +70,7 @@ public class AfkMonitor implements Listener {
             UUID id = player.getUniqueId();
             active.add(id);
             AfkTracker tracker = trackers.computeIfAbsent(id, key -> new AfkTracker(now));
-            boolean exempt = !hasOtherAliveTeammate(player, session);
+            boolean exempt = !hasOtherAliveTeammate(player, session) || !isInResourceGenerator(player, session);
             AfkTracker.Action action = tracker.poll(now, exempt);
             if (action == AfkTracker.Action.WARN) {
                 player.sendMessage(Messages.AFK_WARNING);
@@ -119,6 +125,43 @@ public class AfkMonitor implements Listener {
         return false;
     }
 
+    /**
+     * Returns true when the player is standing inside any resource generator
+     * pool (team iron/gold, diamond, or emerald) of the current arena.
+     */
+    private boolean isInResourceGenerator(Player player, MatchSession session) {
+        if (player == null || session == null || session.game == null) {
+            return false;
+        }
+        Location playerLoc = player.getLocation();
+        if (playerLoc == null || playerLoc.getWorld() == null) {
+            return false;
+        }
+        List<ItemSpawner> spawners = session.game.getItemSpawners();
+        if (spawners == null || spawners.isEmpty()) {
+            return false;
+        }
+        for (ItemSpawner spawner : spawners) {
+            if (spawner == null) {
+                continue;
+            }
+            Location loc = spawner.getLocation();
+            if (loc == null || loc.getWorld() == null || !loc.getWorld().equals(playerLoc.getWorld())) {
+                continue;
+            }
+            double dx = playerLoc.getX() - loc.getX();
+            double dz = playerLoc.getZ() - loc.getZ();
+            if (dx * dx + dz * dz > GENERATOR_RADIUS_HORIZONTAL_SQ) {
+                continue;
+            }
+            double dy = playerLoc.getY() - loc.getY();
+            if (dy >= GENERATOR_MIN_DY && dy <= GENERATOR_MAX_DY) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private MatchSession activeSession(Player player) {
         try {
             Game game = runtime.gameOf(player);
@@ -128,7 +171,9 @@ public class AfkMonitor implements Listener {
             MatchSession session = runtime.activeSession(game);
             if (session == null || !session.gameStarted
                     || !session.hasPlayer(player.getUniqueId())
-                    || ShopService.isMatchEnding(session)) {
+                    || ShopService.isMatchEnding(session)
+                    || game.isSpectator(player)
+                    || game.getTeamOfPlayer(player) == null) {
                 return null;
             }
             return session;
@@ -139,6 +184,10 @@ public class AfkMonitor implements Listener {
 
     private void kickFromGame(Player player, MatchSession session) {
         player.sendMessage(Messages.AFK_KICKED);
+        LobbyService lobby = runtime.lobbyService();
+        if (lobby != null) {
+            lobby.markTransferringToLobby(player.getUniqueId());
+        }
         try {
             if (session.game.getConnectedPlayers().contains(player)) {
                 session.game.leaveFromGame(player);
@@ -147,6 +196,22 @@ public class AfkMonitor implements Listener {
             runtime.logger().warning("Failed to remove AFK player " + player.getName()
                     + " from arena '" + session.mapName + "': " + ex.getMessage());
         }
+        if (player.isOnline()) {
+            player.setAllowFlight(true);
+            player.setFlying(true);
+            player.setFallDistance(0f);
+        }
+        if (lobby != null) {
+            lobby.transferToLobby(player);
+        }
+        // Fallback for standalone servers (no Bungee/Velocity proxy) or when
+        // the lobby server is unreachable: disconnect the player so rejoining
+        // enters the standard reconnect flow instead of leaving them stranded.
+        Bukkit.getScheduler().runTaskLater(runtime.main(), () -> {
+            if (player.isOnline() && runtime.gameOf(player) == null) {
+                player.kick(LegacyComponentSerializer.legacySection().deserialize(Messages.AFK_KICKED));
+            }
+        }, 10L);
     }
 
     private void markActive(Player player) {

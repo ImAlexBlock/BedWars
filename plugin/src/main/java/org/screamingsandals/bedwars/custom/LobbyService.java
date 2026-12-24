@@ -16,8 +16,12 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -43,6 +47,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Waiting platforms in the arena maps replace the old separate lobby world.
@@ -53,6 +58,7 @@ public class LobbyService implements Listener {
 
     private static final String LOBBY_ITEM_MARKER = "lobby";
     private static final String PLAY_AGAIN_MARKER = "play_again";
+    private static final String RECONNECT_MENU_MARKER = "reconnect_menu";
     private static final int MAX_PLATFORM_BLOCKS = 4096;
     /** PDC namespace written by the old BedWarsMatch plugin; kept so old items stay recognizable. */
     private static final String LEGACY_KEY_NAMESPACE = "bedwarsmatch";
@@ -61,13 +67,16 @@ public class LobbyService implements Listener {
     private final PluginSettings settings;
     private final NamespacedKey lobbyItemKey;
     private final NamespacedKey playAgainKey;
+    private final NamespacedKey reconnectMenuKey;
     private final Map<String, Map<Location, BlockData>> removedPlatforms = new HashMap<>();
+    private final Map<UUID, Long> transferringToLobby = new HashMap<>();
 
     public LobbyService(MatchRuntime runtime, PluginSettings settings) {
         this.runtime = runtime;
         this.settings = settings;
         this.lobbyItemKey = new NamespacedKey(LEGACY_KEY_NAMESPACE, "lobby_item");
         this.playAgainKey = new NamespacedKey(LEGACY_KEY_NAMESPACE, "play_again_item");
+        this.reconnectMenuKey = new NamespacedKey(LEGACY_KEY_NAMESPACE, "reconnect_menu_item");
     }
 
     /** Removes blocks left by the old plugin-built waiting platform at y=200. */
@@ -291,6 +300,7 @@ public class LobbyService implements Listener {
             return;
         }
         stripPlayAgainItem(player);
+        stripReconnectMenuItem(player);
         PlayerInventory inventory = player.getInventory();
         for (ItemStack stack : inventory.getContents()) {
             if (isLobbyItem(stack)) {
@@ -324,11 +334,33 @@ public class LobbyService implements Listener {
         return paper;
     }
 
+    private ItemStack createReconnectMenuItem() {
+        ItemStack item = new ItemStack(Material.RECOVERY_COMPASS);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.displayName(LegacyComponentSerializer.legacySection().deserialize(Messages.RECONNECT_ITEM_NAME));
+            meta.lore(List.of(LegacyComponentSerializer.legacySection().deserialize(Messages.RECONNECT_ITEM_LORE)));
+            meta.getPersistentDataContainer().set(reconnectMenuKey, PersistentDataType.STRING, RECONNECT_MENU_MARKER);
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
     private void stripPlayAgainItem(Player player) {
         PlayerInventory inventory = player.getInventory();
         ItemStack[] contents = inventory.getContents();
         for (int i = 0; i < contents.length; i++) {
             if (isPlayAgainItem(contents[i])) {
+                inventory.setItem(i, null);
+            }
+        }
+    }
+
+    private void stripReconnectMenuItem(Player player) {
+        PlayerInventory inventory = player.getInventory();
+        ItemStack[] contents = inventory.getContents();
+        for (int i = 0; i < contents.length; i++) {
+            if (isReconnectMenuItem(contents[i])) {
                 inventory.setItem(i, null);
             }
         }
@@ -341,13 +373,13 @@ public class LobbyService implements Listener {
         PlayerInventory inventory = player.getInventory();
         ItemStack[] contents = inventory.getContents();
         for (int i = 0; i < contents.length; i++) {
-            if (isLobbyItem(contents[i]) || isPlayAgainItem(contents[i])) {
+            if (isLobbyItem(contents[i]) || isPlayAgainItem(contents[i]) || isReconnectMenuItem(contents[i])) {
                 inventory.setItem(i, null);
             }
         }
     }
 
-    private void giveFinalDeathItems(Player player) {
+    public void giveFinalDeathItems(Player player) {
         if (player == null || !player.isOnline()) {
             return;
         }
@@ -358,12 +390,28 @@ public class LobbyService implements Listener {
         inventory.setItem(8, createLobbyItem());
     }
 
+    public void giveReconnectSpectatorItems(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        PlayerInventory inventory = player.getInventory();
+        inventory.clear();
+        inventory.setArmorContents(null);
+        inventory.setItem(0, createPlayAgainItem());
+        inventory.setItem(4, createReconnectMenuItem());
+        inventory.setItem(8, createLobbyItem());
+    }
+
     private boolean isLobbyItem(ItemStack stack) {
         return hasMarker(stack, lobbyItemKey, LOBBY_ITEM_MARKER);
     }
 
     private boolean isPlayAgainItem(ItemStack stack) {
         return hasMarker(stack, playAgainKey, PLAY_AGAIN_MARKER);
+    }
+
+    private boolean isReconnectMenuItem(ItemStack stack) {
+        return hasMarker(stack, reconnectMenuKey, RECONNECT_MENU_MARKER);
     }
 
     private static boolean hasMarker(ItemStack stack, NamespacedKey key, String marker) {
@@ -385,15 +433,70 @@ public class LobbyService implements Listener {
         runtime.queueManager().playAgain(player);
     }
 
+    private void openReconnectMenu(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        Game game = runtime.gameOf(player);
+        MatchSession session = runtime.activeSession(game);
+        if (session == null || !session.gameStarted || ShopService.isMatchEnding(session)) {
+            player.sendMessage(Messages.RECONNECT_MATCH_ENDED);
+            return;
+        }
+        QueueManager queueManager = runtime.queueManager();
+        if (queueManager == null || !queueManager.canRejoinMatch(session, player.getUniqueId())) {
+            player.sendMessage(Messages.RECONNECT_BED_LOST);
+            giveFinalDeathItems(player);
+            return;
+        }
+        ReconnectMenu menu = runtime.reconnectMenu();
+        if (menu != null) {
+            menu.open(player, session);
+        }
+    }
+
+    public void markTransferringToLobby(UUID playerId) {
+        if (playerId != null) {
+            transferringToLobby.put(playerId, System.currentTimeMillis() + 5_000L);
+        }
+    }
+
+    public boolean isTransferringToLobby(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        Long until = transferringToLobby.get(playerId);
+        if (until == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() >= until) {
+            transferringToLobby.remove(playerId);
+            return false;
+        }
+        return true;
+    }
+
+    @EventHandler
+    public void onPlayerJoinClearTransfer(PlayerJoinEvent event) {
+        transferringToLobby.remove(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onPlayerQuitClearTransfer(PlayerQuitEvent event) {
+        transferringToLobby.remove(event.getPlayer().getUniqueId());
+    }
+
     public void transferToLobby(Player player) {
         if (player == null || !player.isOnline()) {
             return;
         }
         String server = settings.lobbyServer == null ? "" : settings.lobbyServer.trim();
         if (server.isEmpty()) {
+            transferringToLobby.remove(player.getUniqueId());
             player.sendMessage(Messages.LOBBY_TRANSFER_DISABLED);
             return;
         }
+        markTransferringToLobby(player.getUniqueId());
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             DataOutputStream out = new DataOutputStream(bytes);
@@ -403,6 +506,7 @@ public class LobbyService implements Listener {
             player.sendPluginMessage(runtime.main(), settings.lobbyChannel, bytes.toByteArray());
             player.sendMessage(Messages.fmt(Messages.LOBBY_TRANSFER_SENDING, "%server%", server));
         } catch (IOException | RuntimeException ex) {
+            transferringToLobby.remove(player.getUniqueId());
             runtime.logger().warning("Failed to transfer " + player.getName()
                     + " to lobby server '" + server + "' via " + settings.lobbyChannel + ": " + ex.getMessage());
             player.sendMessage(Messages.LOBBY_TRANSFER_FAILED);
@@ -418,6 +522,14 @@ public class LobbyService implements Listener {
         }
         ItemStack item = player.getInventory().getItemInMainHand();
         Action action = event.getAction();
+        if (isReconnectMenuItem(item)) {
+            if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
+                return;
+            }
+            event.setCancelled(true);
+            openReconnectMenu(player);
+            return;
+        }
         if (isPlayAgainItem(item)) {
             if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
                 return;
@@ -436,10 +548,34 @@ public class LobbyService implements Listener {
         transferToLobby(player);
     }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onSpectatorInventoryClick(InventoryClickEvent event) {
+        if (event.getClickedInventory() == null || event.getClickedInventory().getType() != InventoryType.PLAYER) {
+            return;
+        }
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        ItemStack item = event.getCurrentItem();
+        if (isReconnectMenuItem(item)) {
+            event.setCancelled(true);
+            player.closeInventory();
+            runtime.server().getScheduler().runTaskLater(runtime.main(), () -> openReconnectMenu(player), 1L);
+        } else if (isPlayAgainItem(item)) {
+            event.setCancelled(true);
+            player.closeInventory();
+            runtime.server().getScheduler().runTaskLater(runtime.main(), () -> playAgain(player), 1L);
+        } else if (isLobbyItem(item)) {
+            event.setCancelled(true);
+            player.closeInventory();
+            transferToLobby(player);
+        }
+    }
+
     @EventHandler
     public void onLobbyItemPlace(BlockPlaceEvent event) {
         ItemStack item = event.getItemInHand();
-        if (isLobbyItem(item) || isPlayAgainItem(item)) {
+        if (isLobbyItem(item) || isPlayAgainItem(item) || isReconnectMenuItem(item)) {
             event.setCancelled(true);
         }
     }
@@ -447,7 +583,7 @@ public class LobbyService implements Listener {
     @EventHandler
     public void onLobbyItemDrop(PlayerDropItemEvent event) {
         ItemStack item = event.getItemDrop().getItemStack();
-        if (isLobbyItem(item) || isPlayAgainItem(item)) {
+        if (isLobbyItem(item) || isPlayAgainItem(item) || isReconnectMenuItem(item)) {
             event.setCancelled(true);
         }
     }
@@ -679,7 +815,7 @@ public class LobbyService implements Listener {
             if (currentTeam != null && currentTeam.isTargetBlockExists()) {
                 return;
             }
-            if (player.getGameMode() != GameMode.SPECTATOR && attempt < 40) {
+            if (!game.isSpectator(player) && attempt < 40) {
                 scheduleFinalDeathItems(player, session, attempt + 1);
                 return;
             }
@@ -693,6 +829,9 @@ public class LobbyService implements Listener {
         }
         runtime.server().getScheduler().runTaskLater(runtime.main(), () -> {
             if (!player.isOnline()) {
+                return;
+            }
+            if (isTransferringToLobby(player.getUniqueId())) {
                 return;
             }
             if (runtime.gameOf(player) == null) {

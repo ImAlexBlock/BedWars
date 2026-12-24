@@ -962,6 +962,12 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
             if (gamePlayer.player.getSpectatorTarget() != null) {
                 gamePlayer.player.setSpectatorTarget(null);
             }
+            clearPseudoSpectatorState(gamePlayer.player);
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (!online.equals(gamePlayer.player)) {
+                    online.showPlayer(Main.getInstance(), gamePlayer.player);
+                }
+            }
         }
 
         players.remove(gamePlayer);
@@ -1666,6 +1672,63 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
         return true;
     }
 
+    /**
+     * Match-owned reconnect: joins a running arena directly as a spectator,
+     * bypassing the public join gate and spectator-join arena flag.
+     */
+    public boolean joinAsSpectatorForMatch(Player player) {
+        if (status != GameStatus.RUNNING || preparing) {
+            return false;
+        }
+        if (player == null || !player.isOnline() || Main.isPlayerInGame(player)) {
+            return false;
+        }
+        GamePlayer gp = Main.getPlayerGameProfile(player);
+        gp.changeGame(this, false, true);
+        return gp.getGame() == this && gp.isSpectator;
+    }
+
+    /**
+     * Match-owned reconnect: re-attaches a spectating player to their live team
+     * while keeping them in spectator mode for a respawn countdown.
+     */
+    public boolean rejoinTeamAsSpectatorForMatch(Player player, org.screamingsandals.bedwars.api.Team team) {
+        if (status != GameStatus.RUNNING || preparing) {
+            return false;
+        }
+        if (player == null || !player.isOnline() || !(team instanceof Team targetTeam)) {
+            return false;
+        }
+        GamePlayer gp = Main.getPlayerGameProfile(player);
+        if (gp.getGame() != this || !gp.isSpectator) {
+            return false;
+        }
+        CurrentTeam current = getCurrentTeamByTeam(targetTeam);
+        if (current == null || !current.isBed) {
+            return false;
+        }
+        CurrentTeam previous = getPlayerTeam(gp);
+        if (previous != current) {
+            if (previous != null) {
+                previous.players.remove(gp);
+                if (previous.getScoreboardTeam() != null) {
+                    previous.getScoreboardTeam().removeEntry(player.getName());
+                }
+            }
+            if (!current.players.contains(gp)) {
+                current.players.add(gp);
+            }
+            if (current.getScoreboardTeam() != null) {
+                current.getScoreboardTeam().addEntry(player.getName());
+            }
+        }
+        updateScoreboard();
+        if (Main.getTabManager() != null) {
+            players.forEach(Main.getTabManager()::modifyForPlayer);
+        }
+        return true;
+    }
+
     public void leaveFromGame(Player player) {
         if (status == GameStatus.DISABLED) {
             return;
@@ -1864,15 +1927,10 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
             if (!getOriginalOrInheritedKeepInventory() || leaveItem) {
                 gamePlayer.invClean(); // temp fix for inventory issues?
             }
-            player.setAllowFlight(true);
-            player.setFlying(true);
-            player.setGameMode(GameMode.SPECTATOR);
+            applyPseudoSpectatorState(player);
+            syncSpectatorVisibility(gamePlayer);
 
             if (leaveItem) {
-                if (Main.getConfigurator().config.getBoolean("tab.enable") && Main.getConfigurator().config.getBoolean("tab.hide-spectators")) {
-                    players.forEach(p -> p.hidePlayer(player));
-                }
-
                 int leavePosition = Main.getConfigurator().config.getInt("hotbar.leave", 8);
                 if (leavePosition >= 0 && leavePosition <= 8) {
                     ItemStack leave = Main.getConfigurator().readDefinedItem("leavegame", "SLIME_BALL");
@@ -1888,13 +1946,85 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
             }
 
             Bukkit.getScheduler().runTaskLater(Main.getInstance(), () -> { // Fix Multiverse overriding our gamemode
-                if (gamePlayer.isSpectator && player.getGameMode() != GameMode.SPECTATOR) {
-                    player.setGameMode(GameMode.SPECTATOR);
+                if (gamePlayer.isSpectator && player.isOnline()) {
+                    applyPseudoSpectatorState(player);
+                    syncSpectatorVisibility(gamePlayer);
                 }
             }, 2);
         });
 
         return specSpawn;
+    }
+
+    private void applyPseudoSpectatorState(Player player) {
+        player.setGameMode(GameMode.ADVENTURE);
+        player.setAllowFlight(true);
+        player.setFlying(true);
+        player.setCollidable(false);
+        player.setCanPickupItems(false);
+        player.setInvulnerable(true);
+        player.setSilent(true);
+        player.setFireTicks(0);
+        player.setFallDistance(0f);
+        player.setFoodLevel(20);
+        player.setArrowsInBody(0);
+        player.addPotionEffect(new org.bukkit.potion.PotionEffect(
+                org.bukkit.potion.PotionEffectType.INVISIBILITY,
+                Integer.MAX_VALUE, 0, false, false, false));
+    }
+
+    private void clearPseudoSpectatorState(Player player) {
+        player.setCollidable(true);
+        player.setCanPickupItems(true);
+        player.setInvulnerable(false);
+        player.setSilent(false);
+        player.removePotionEffect(org.bukkit.potion.PotionEffectType.INVISIBILITY);
+    }
+
+    public void syncSpectatorVisibility(GamePlayer subject) {
+        Player player = subject.player;
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (subject.isSpectator) {
+            // Alive players cannot see spectators; spectators can see everyone in the game.
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (online.equals(player)) {
+                    continue;
+                }
+                GamePlayer otherProfile = Main.isPlayerGameProfileRegistered(online)
+                        ? Main.getPlayerGameProfile(online) : null;
+                boolean otherIsSpecInSameGame = otherProfile != null
+                        && otherProfile.getGame() == this && otherProfile.isSpectator;
+                if (otherIsSpecInSameGame) {
+                    online.showPlayer(Main.getInstance(), player);
+                } else {
+                    online.hidePlayer(Main.getInstance(), player);
+                }
+            }
+            for (GamePlayer gp : players) {
+                if (!gp.player.equals(player)) {
+                    player.showPlayer(Main.getInstance(), gp.player);
+                }
+            }
+        } else {
+            // Alive player is visible to everyone in the game, and hides all spectators in the game.
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (!online.equals(player)) {
+                    online.showPlayer(Main.getInstance(), player);
+                }
+            }
+            for (GamePlayer gp : players) {
+                if (gp.player.equals(player)) {
+                    continue;
+                }
+                if (gp.isSpectator) {
+                    player.hidePlayer(Main.getInstance(), gp.player);
+                } else {
+                    player.showPlayer(Main.getInstance(), gp.player);
+                }
+            }
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -1909,14 +2039,13 @@ public class Game implements org.screamingsandals.bedwars.api.game.Game {
                 player.setSpectatorTarget(null);
             }
             gamePlayer.teleport(MiscUtils.findEmptyLocation(currentTeam.getTeamSpawn()), () -> {
+                clearPseudoSpectatorState(player);
                 player.setAllowFlight(false);
                 player.setFlying(false);
                 player.setGameMode(GameMode.SURVIVAL);
                 gamePlayer.temporaryTransitionSpectatorLockMovement = false;
 
-                if (Main.getConfigurator().config.getBoolean("tab.enable") && Main.getConfigurator().config.getBoolean("tab.hide-spectators")) {
-                    players.forEach(p -> p.showPlayer(player));
-                }
+                syncSpectatorVisibility(gamePlayer);
 
                 if (Main.getConfigurator().config.getBoolean("respawn.protection-enabled", true)) {
                     RespawnProtection respawnProtection = addProtectedPlayer(player);

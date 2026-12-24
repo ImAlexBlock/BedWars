@@ -116,7 +116,7 @@ public final class ShopCatalog {
         DIAMOND_SWORD(Category.MELEE, "钻石剑", 1, Currency.EMERALD, 4, "DIAMOND_SWORD"),
         NETHERITE_SWORD(Category.MELEE, "下界合金剑", 1, Currency.EMERALD, 8, "NETHERITE_SWORD"),
         MACE(Category.MELEE, "重锤", 1, Currency.EMERALD, 10, "MACE"),
-        KNOCKBACK_STICK(Category.MELEE, "击退木棍", 1, Currency.GOLD, 5, "STICK"),
+        KNOCKBACK_STICK(Category.MELEE, "击退棒", 1, Currency.GOLD, 5, "STICK"),
 
         CHAINMAIL_ARMOR(Category.ARMOR, "锁链护甲", 1, Currency.IRON, 24, "CHAINMAIL_CHESTPLATE"),
         IRON_ARMOR(Category.ARMOR, "铁护甲", 1, Currency.GOLD, 12, "IRON_CHESTPLATE"),

@@ -159,7 +159,9 @@ public class GeneratorSplit implements Listener {
             if (!candidate.isOnline() || candidate.isDead()) {
                 continue;
             }
-            if (candidate.getGameMode() == GameMode.SPECTATOR || !candidate.getCanPickupItems()) {
+            if (candidate.getGameMode() == GameMode.SPECTATOR
+                    || !candidate.getCanPickupItems()
+                    || isSpectator(candidate)) {
                 continue;
             }
             if (!inPickupReach(candidate, item)) {
@@ -223,7 +225,8 @@ public class GeneratorSplit implements Listener {
                 continue;
             }
             if (!teammate.getCanPickupItems()
-                    || teammate.getGameMode() == GameMode.SPECTATOR) {
+                    || teammate.getGameMode() == GameMode.SPECTATOR
+                    || session.game.isSpectator(teammate)) {
                 continue;
             }
             double dx = teammate.getX() - center.getX();
@@ -235,6 +238,14 @@ public class GeneratorSplit implements Listener {
             }
             giveOrDrop(teammate, new ItemStack(type, total));
         }
+    }
+
+    private boolean isSpectator(Player player) {
+        if (player == null) {
+            return false;
+        }
+        org.screamingsandals.bedwars.game.Game game = runtime.gameOf(player);
+        return game != null && game.isSpectator(player);
     }
 
     private boolean inPickupReach(Player player, Item item) {

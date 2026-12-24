@@ -81,6 +81,7 @@ class ShopCatalogTest {
         assertEquals(8, ShopCatalog.Category.values().length);
         assertEquals(7, ShopCatalog.items(ShopCatalog.Category.BLOCKS).size());
         assertEquals(6, ShopCatalog.items(ShopCatalog.Category.MELEE).size());
+        assertEquals("击退棒", ShopCatalog.Item.KNOCKBACK_STICK.displayName);
         assertEquals(4, ShopCatalog.items(ShopCatalog.Category.ARMOR).size());
         assertEquals(3, ShopCatalog.items(ShopCatalog.Category.TOOLS).size());
         assertEquals(4, ShopCatalog.items(ShopCatalog.Category.RANGED).size());

@@ -1334,11 +1334,52 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         }
 
         MatchSession active = activeSession(game);
-        if (active != null && player != null
-                && game.getStatus() == GameStatus.WAITING
-                && active.roster.contains(player.getUniqueId())
-                && !active.aborting) {
-            abortMatch(active, player);
+        if (active != null && player != null && active.hasPlayer(player.getUniqueId())) {
+            if (game.getStatus() == GameStatus.WAITING && !active.aborting) {
+                abortMatch(active, player);
+            } else if (game.getStatus() == GameStatus.RUNNING && active.gameStarted) {
+                PlayerState state = active.playerState(player.getUniqueId());
+                state.respawnAt = 0L;
+                state.lastRespawnSecond = -1;
+                state.respawnProtectedUntil = 0L;
+                state.invisibilityArmorHidden = false;
+                state.clearAttack();
+            }
+        }
+    }
+
+    public void handleBedDestroyed(Game game, org.screamingsandals.bedwars.game.Team brokenTeam) {
+        MatchSession active = activeSession(game);
+        if (active == null || !active.gameStarted || ShopService.isMatchEnding(active) || brokenTeam == null) {
+            return;
+        }
+        String brokenKey = MatchSession.teamKeyOf(brokenTeam);
+        if (brokenKey == null) {
+            return;
+        }
+        LobbyService lobby = runtime.lobbyService();
+        ReconnectMenu menu = runtime.reconnectMenu();
+        for (UUID id : active.roster) {
+            if (!brokenKey.equals(active.teamKey(id))) {
+                continue;
+            }
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || !player.isOnline() || runtime.gameOf(player) != game) {
+                continue;
+            }
+            if (!game.isSpectator(player) || game.getTeamOfPlayer(player) != null) {
+                continue;
+            }
+            if (active.playerState(id).respawnAt > 0L) {
+                continue;
+            }
+            if (menu != null && menu.isViewing(player, active)) {
+                player.closeInventory();
+            }
+            if (lobby != null) {
+                lobby.giveFinalDeathItems(player);
+            }
+            player.sendMessage(Messages.RECONNECT_BED_LOST);
         }
     }
 
@@ -1364,6 +1405,9 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         ratingStore.save();
         runtime.refreshLeaderboard();
         for (UUID id : active.roster) {
+            if (active.playerState(id).reconnectOptedOut) {
+                continue;
+            }
             Player player = Bukkit.getPlayer(id);
             if (player != null && player.isOnline()) {
                 schedulePlayerToWaiting(player, 1L, 0);
@@ -1483,6 +1527,10 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
                 return;
             }
             ratingStore.setName(player.getUniqueId(), player.getName());
+            MatchSession reconnectSession = findReconnectSession(player.getUniqueId());
+            if (reconnectSession != null && handleReconnectJoin(player, reconnectSession)) {
+                return;
+            }
             QueueGroup group = enqueuePlayer(player);
             LobbyService lobby = runtime.lobbyService();
             if (lobby != null) {
@@ -1500,6 +1548,140 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         }, 2L);
     }
 
+    public MatchSession findReconnectSession(UUID playerId) {
+        if (playerId == null) {
+            return null;
+        }
+        for (MatchSession session : activeMatches.values()) {
+            if (session == null || !session.gameStarted || ShopService.isMatchEnding(session)) {
+                continue;
+            }
+            if (session.game.getStatus() != GameStatus.RUNNING) {
+                continue;
+            }
+            if (!session.hasPlayer(playerId)) {
+                continue;
+            }
+            if (session.playerState(playerId).reconnectOptedOut) {
+                continue;
+            }
+            return session;
+        }
+        return null;
+    }
+
+    public boolean canRejoinMatch(MatchSession session, UUID playerId) {
+        if (session == null || playerId == null || !session.gameStarted || ShopService.isMatchEnding(session)) {
+            return false;
+        }
+        if (activeSession(session.game) != session || session.game.getStatus() != GameStatus.RUNNING) {
+            return false;
+        }
+        if (!session.hasPlayer(playerId) || session.playerState(playerId).reconnectOptedOut) {
+            return false;
+        }
+        String teamKey = session.teamKey(playerId);
+        RunningTeam team = session.runningTeam(teamKey);
+        return team != null && team.isTargetBlockExists();
+    }
+
+    private boolean handleReconnectJoin(Player player, MatchSession session) {
+        UUID id = player.getUniqueId();
+        waitingPlacementDone.remove(id);
+        for (QueueGroup group : queueGroups) {
+            group.players.remove(id);
+        }
+        queueGroups.removeIf(group -> group.players.isEmpty());
+
+        if (!session.game.joinAsSpectatorForMatch(player)) {
+            return false;
+        }
+        runtime.server().getScheduler().runTaskLater(runtime.main(), () -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (runtime.gameOf(player) != session.game || !session.game.isSpectator(player)) {
+                return;
+            }
+            if (activeSession(session.game) != session || ShopService.isMatchEnding(session)) {
+                return;
+            }
+            LobbyService lobby = runtime.lobbyService();
+            if (canRejoinMatch(session, id)) {
+                if (lobby != null) {
+                    lobby.giveReconnectSpectatorItems(player);
+                }
+                ReconnectMenu menu = runtime.reconnectMenu();
+                if (menu != null) {
+                    menu.open(player, session);
+                }
+            } else {
+                if (lobby != null) {
+                    lobby.giveFinalDeathItems(player);
+                }
+                player.sendMessage(Messages.RECONNECT_NO_BED_SPECTATING);
+            }
+        }, 5L);
+        runtime.refreshMatchmaking();
+        return true;
+    }
+
+    public void rejoinMatch(Player player, MatchSession session) {
+        if (player == null || !player.isOnline() || session == null) {
+            return;
+        }
+        UUID id = player.getUniqueId();
+        if (activeSession(session.game) != session
+                || !session.gameStarted
+                || ShopService.isMatchEnding(session)
+                || session.game.getStatus() != GameStatus.RUNNING) {
+            player.sendMessage(Messages.RECONNECT_MATCH_ENDED);
+            return;
+        }
+        if (runtime.gameOf(player) != session.game || !session.game.isSpectator(player)) {
+            return;
+        }
+        PlayerState state = session.playerState(id);
+        if (state.respawnAt > 0L || session.game.getTeamOfPlayer(player) != null) {
+            return;
+        }
+        LobbyService lobby = runtime.lobbyService();
+        if (!canRejoinMatch(session, id)) {
+            player.sendMessage(Messages.RECONNECT_BED_LOST);
+            if (lobby != null) {
+                lobby.giveFinalDeathItems(player);
+            }
+            return;
+        }
+        Team team = MatchSession.findTeam(session.game, session.teamKey(id));
+        if (team == null || !session.game.rejoinTeamAsSpectatorForMatch(player, team)) {
+            player.sendMessage(Messages.RECONNECT_BED_LOST);
+            if (lobby != null) {
+                lobby.giveFinalDeathItems(player);
+            }
+            return;
+        }
+        state.reconnectOptedOut = false;
+        if (lobby != null) {
+            lobby.stripLobbyItem(player);
+        }
+        GameplayListener gameplay = runtime.gameplayListener();
+        if (gameplay != null) {
+            gameplay.startReconnectRespawn(player, session);
+        }
+        runtime.refreshMatchmaking();
+    }
+
+    public void rematchFromReconnect(Player player, MatchSession session) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (session != null && session.hasPlayer(player.getUniqueId())) {
+            session.playerState(player.getUniqueId()).reconnectOptedOut = true;
+        }
+        playAgain(player);
+    }
+
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
@@ -1514,6 +1696,10 @@ public class QueueManager implements Listener, CommandExecutor, TabCompleter {
         }
         Game game = runtime.gameOf(player);
         if (game != null) {
+            MatchSession session = activeSession(game);
+            if (session != null && session.hasPlayer(player.getUniqueId())) {
+                session.playerState(player.getUniqueId()).reconnectOptedOut = true;
+            }
             try {
                 game.leaveFromGame(player);
             } catch (RuntimeException ex) {
