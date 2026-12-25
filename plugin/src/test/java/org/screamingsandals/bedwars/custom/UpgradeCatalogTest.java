@@ -31,7 +31,7 @@ class UpgradeCatalogTest {
         UpgradeCatalog.Upgrade forge = UpgradeCatalog.Upgrade.FORGE;
         assertEquals(4, forge.maxLevel());
         assertArrayEquals(new int[]{2, 4, 6, 8}, costs(forge, false, forge.maxLevel()));
-        assertArrayEquals(new int[]{4, 8, 12, 16}, costs(forge, true, forge.maxLevel()));
+        assertArrayEquals(new int[]{4, 6, 8, 10}, costs(forge, true, forge.maxLevel()));
 
         UpgradeCatalog.Upgrade healPool = UpgradeCatalog.Upgrade.HEAL_POOL;
         assertEquals(1, healPool.maxLevel());

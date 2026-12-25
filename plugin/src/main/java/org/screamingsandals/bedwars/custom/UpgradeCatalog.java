@@ -23,7 +23,7 @@ public final class UpgradeCatalog {
                 new int[]{2, 4}, new int[]{4, 6}, new String[]{"急迫 I", "急迫 II"}),
         FORGE("forge", "熔炉", "FURNACE",
                 "升级队伍的资源生成速度！",
-                new int[]{2, 4, 6, 8}, new int[]{4, 8, 12, 16},
+                new int[]{2, 4, 6, 8}, new int[]{4, 6, 8, 10},
                 new String[]{"铁锻炉", "金锻炉", "绿宝石锻炉", "熔岩锻炉"}),
         HEAL_POOL("heal_pool", "治疗池", "BEACON",
                 "在己方基地内持续获得生命恢复效果！",
