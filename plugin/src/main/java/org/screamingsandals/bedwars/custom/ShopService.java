@@ -165,6 +165,7 @@ public class ShopService {
                     }
                 }
                 case SHEARS -> owned = state.shears;
+                case SHIELD -> owned = state.shield;
                 case CHAINMAIL_ARMOR -> owned = state.armorTier >= 1;
                 case IRON_ARMOR -> owned = state.armorTier >= 2;
                 case DIAMOND_ARMOR -> owned = state.armorTier >= 3;
@@ -231,6 +232,10 @@ public class ShopService {
             case SHEARS -> {
                 state.shears = true;
                 giveItem(player, buildShears());
+            }
+            case SHIELD -> {
+                state.shield = true;
+                giveItem(player, buildShield());
             }
             case CHAINMAIL_ARMOR, IRON_ARMOR, DIAMOND_ARMOR, NETHERITE_ARMOR -> {
                 state.armorTier = ShopCatalog.armorTier(item);
@@ -472,6 +477,9 @@ public class ShopService {
         if (state.shears) {
             giveItem(player, buildShears());
         }
+        if (state.shield) {
+            giveItem(player, buildShield());
+        }
         applyArmor(player, session);
     }
 
@@ -569,6 +577,17 @@ public class ShopService {
         return stack;
     }
 
+    private ItemStack buildShield() {
+        ItemStack stack = new ItemStack(Material.SHIELD);
+        ItemMeta meta = stack.getItemMeta();
+        if (meta != null) {
+            meta.setUnbreakable(true);
+            meta.setLore(List.of(Messages.SHOP_SHIELD_LORE));
+            stack.setItemMeta(meta);
+        }
+        return stack;
+    }
+
     public ItemStack buildItem(ShopCatalog.Item item, MatchSession session, String teamKey) {
         boolean big = session != null && session.isBigMode();
         ShopCatalog.Price price = ShopCatalog.price(item, big);
@@ -610,6 +629,7 @@ public class ShopService {
             case BRIDGE_EGG -> customItem(new ItemStack(Material.EGG, 1), item, Messages.SHOP_BRIDGE_EGG_LORE);
             case MAGIC_MILK -> customItem(new ItemStack(Material.MILK_BUCKET, 1), item, Messages.SHOP_MAGIC_MILK_LORE);
             case SHEARS -> buildShears();
+            case SHIELD -> buildShield();
             case PICKAXE -> buildTool(ShopCatalog.PICKAXES[0], session, teamKey);
             case AXE -> buildTool(ShopCatalog.AXES[0], session, teamKey);
             case CHAINMAIL_ARMOR, IRON_ARMOR, DIAMOND_ARMOR, NETHERITE_ARMOR ->
@@ -765,7 +785,7 @@ public class ShopService {
         }
         Material material = stack.getType();
         String name = material.name();
-        if (material == Material.WOODEN_SWORD || material == Material.SHEARS) {
+        if (material == Material.WOODEN_SWORD || material == Material.SHEARS || material == Material.SHIELD) {
             return true;
         }
         if (name.endsWith("_PICKAXE") || name.endsWith("_AXE")) {

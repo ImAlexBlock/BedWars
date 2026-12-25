@@ -45,10 +45,10 @@ class ShopCatalogTest {
         assertTier(ShopCatalog.PICKAXES[3], "DIAMOND_PICKAXE", ShopCatalog.Currency.GOLD, 6, 3, 0);
 
         assertEquals(4, ShopCatalog.AXES.length);
-        assertTier(ShopCatalog.AXES[0], "WOODEN_AXE", ShopCatalog.Currency.IRON, 10, 1, 0);
-        assertTier(ShopCatalog.AXES[1], "STONE_AXE", ShopCatalog.Currency.IRON, 10, 1, 0);
-        assertTier(ShopCatalog.AXES[2], "IRON_AXE", ShopCatalog.Currency.GOLD, 3, 2, 0);
-        assertTier(ShopCatalog.AXES[3], "DIAMOND_AXE", ShopCatalog.Currency.GOLD, 6, 3, 0);
+        assertTier(ShopCatalog.AXES[0], "WOODEN_AXE", ShopCatalog.Currency.IRON, 24, 1, 0);
+        assertTier(ShopCatalog.AXES[1], "STONE_AXE", ShopCatalog.Currency.GOLD, 6, 1, 0);
+        assertTier(ShopCatalog.AXES[2], "IRON_AXE", ShopCatalog.Currency.GOLD, 12, 2, 0);
+        assertTier(ShopCatalog.AXES[3], "DIAMOND_AXE", ShopCatalog.Currency.EMERALD, 3, 3, 0);
     }
 
     private void assertTier(ShopCatalog.ToolTier tier, String material, ShopCatalog.Currency currency,
@@ -80,8 +80,11 @@ class ShopCatalogTest {
     void categoriesAndItemsCoverShop() {
         assertEquals(8, ShopCatalog.Category.values().length);
         assertEquals(7, ShopCatalog.items(ShopCatalog.Category.BLOCKS).size());
-        assertEquals(6, ShopCatalog.items(ShopCatalog.Category.MELEE).size());
+        assertEquals(7, ShopCatalog.items(ShopCatalog.Category.MELEE).size());
         assertEquals("击退棒", ShopCatalog.Item.KNOCKBACK_STICK.displayName);
+        assertEquals("盾牌", ShopCatalog.Item.SHIELD.displayName);
+        assertEquals(ShopCatalog.Currency.EMERALD, ShopCatalog.price(ShopCatalog.Item.SHIELD, false).currency);
+        assertEquals(1, ShopCatalog.price(ShopCatalog.Item.SHIELD, false).cost);
         assertEquals(4, ShopCatalog.items(ShopCatalog.Category.ARMOR).size());
         assertEquals(3, ShopCatalog.items(ShopCatalog.Category.TOOLS).size());
         assertEquals(4, ShopCatalog.items(ShopCatalog.Category.RANGED).size());

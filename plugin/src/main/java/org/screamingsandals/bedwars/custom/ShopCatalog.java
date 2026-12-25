@@ -96,10 +96,10 @@ public final class ShopCatalog {
     };
 
     public static final ToolTier[] AXES = {
-            new ToolTier("木斧", "WOODEN_AXE", Currency.IRON, 10, 1, 0),
-            new ToolTier("石斧", "STONE_AXE", Currency.IRON, 10, 1, 0),
-            new ToolTier("铁斧", "IRON_AXE", Currency.GOLD, 3, 2, 0),
-            new ToolTier("钻石斧", "DIAMOND_AXE", Currency.GOLD, 6, 3, 0),
+            new ToolTier("木斧", "WOODEN_AXE", Currency.IRON, 24, 1, 0),
+            new ToolTier("石斧", "STONE_AXE", Currency.GOLD, 6, 1, 0),
+            new ToolTier("铁斧", "IRON_AXE", Currency.GOLD, 12, 2, 0),
+            new ToolTier("钻石斧", "DIAMOND_AXE", Currency.EMERALD, 3, 3, 0),
     };
 
     public enum Item {
@@ -117,6 +117,7 @@ public final class ShopCatalog {
         NETHERITE_SWORD(Category.MELEE, "下界合金剑", 1, Currency.EMERALD, 8, "NETHERITE_SWORD"),
         MACE(Category.MELEE, "重锤", 1, Currency.EMERALD, 10, "MACE"),
         KNOCKBACK_STICK(Category.MELEE, "击退棒", 1, Currency.GOLD, 5, "STICK"),
+        SHIELD(Category.MELEE, "盾牌", 1, Currency.EMERALD, 1, "SHIELD"),
 
         CHAINMAIL_ARMOR(Category.ARMOR, "锁链护甲", 1, Currency.IRON, 24, "CHAINMAIL_CHESTPLATE"),
         IRON_ARMOR(Category.ARMOR, "铁护甲", 1, Currency.GOLD, 12, "IRON_CHESTPLATE"),

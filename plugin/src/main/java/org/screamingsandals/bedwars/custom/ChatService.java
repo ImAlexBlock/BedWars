@@ -37,14 +37,6 @@ public final class ChatService implements Listener, CommandExecutor {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onAsyncChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
-        MatchSession session = runtime.queueManager().activeSessionOf(player.getUniqueId());
-        if (session == null) {
-            return;
-        }
-        String teamKey = session.teamKey(player.getUniqueId());
-        if (teamKey == null) {
-            return;
-        }
         String text = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
         event.setCancelled(true);
         if (text.isEmpty()) {
@@ -57,7 +49,8 @@ public final class ChatService implements Listener, CommandExecutor {
                 return;
             }
             MatchSession current = runtime.queueManager().activeSessionOf(senderId);
-            if (current == null || current != session) {
+            if (current == null) {
+                sendLobbyChat(sender, senderId, text);
                 return;
             }
             String currentTeam = current.teamKey(senderId);
@@ -79,6 +72,18 @@ public final class ChatService implements Listener, CommandExecutor {
                 }
             }
         });
+    }
+
+    private void sendLobbyChat(Player sender, UUID senderId, String text) {
+        String format = Messages.fmt(Messages.LOBBY_CHAT,
+                "%level%", levelPrefix(senderId),
+                "%player%", sender.getName(),
+                "%message%", text);
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (runtime.queueManager().activeSessionOf(online.getUniqueId()) == null) {
+                online.sendMessage(format);
+            }
+        }
     }
 
     @Override
@@ -110,12 +115,19 @@ public final class ChatService implements Listener, CommandExecutor {
     }
 
     private void handleAllChat(Player player, String message) {
+        MatchSession session = shopService.sessionOf(player);
+        if (session == null) {
+            return;
+        }
         String format = Messages.fmt(Messages.ALL_CHAT,
                 "%level%", levelPrefix(player.getUniqueId()),
                 "%player%", player.getName(),
                 "%message%", message);
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            online.sendMessage(format);
+        for (UUID id : session.roster) {
+            Player online = Bukkit.getPlayer(id);
+            if (online != null && online.isOnline()) {
+                online.sendMessage(format);
+            }
         }
     }
 

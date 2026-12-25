@@ -190,8 +190,8 @@ public class GameplayListener implements Listener {
     private static final long RESPAWN_PROTECTION_MILLIS = 3000L;
     private static final int DEFAULT_RESPAWN_SECONDS = 5;
     public static final int RECONNECT_RESPAWN_SECONDS = 10;
-    /** Hypixel 1.8.9 natural regeneration: +1 HP (half a heart) every 4 seconds. */
-    public static final long NATURAL_REGEN_INTERVAL_MILLIS = 4_000L;
+    /** Custom natural regeneration: +1 HP (half a heart) every 2.5 seconds. */
+    public static final long NATURAL_REGEN_INTERVAL_MILLIS = 2_500L;
     public static final double NATURAL_REGEN_AMOUNT = 1.0;
 
     private final MatchRuntime runtime;

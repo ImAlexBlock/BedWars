@@ -17,6 +17,7 @@ public class PlayerState {
     /** 0 = none, 1 = wood, 2 = stone, 3 = iron, 4 = diamond. */
     public int axeTier;
     public boolean shears;
+    public boolean shield;
     /** Epoch millis until which traps are ignored (magic milk). */
     public long trapImmuneUntil;
     /** Epoch millis until which post-respawn damage is blocked. */

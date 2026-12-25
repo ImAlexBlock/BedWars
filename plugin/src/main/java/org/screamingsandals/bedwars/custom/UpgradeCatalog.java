@@ -13,10 +13,10 @@ public final class UpgradeCatalog {
     public enum Upgrade {
         SHARPNESS("sharpness", "锋利之剑", "IRON_SWORD",
                 "全队剑与斧永久获得锋利 I！",
-                new int[]{4}, new int[]{8}, new String[]{"锋利 I"}),
+                new int[]{6}, new int[]{12}, new String[]{"锋利 I"}),
         PROTECTION("protection", "强化护甲", "IRON_CHESTPLATE",
                 "全队护甲永久获得保护 I/II/III/IV！",
-                new int[]{2, 4, 8, 16}, new int[]{5, 10, 20, 30},
+                new int[]{2, 4, 6, 12}, new int[]{3, 6, 10, 16},
                 new String[]{"保护 I", "保护 II", "保护 III", "保护 IV"}),
         HASTE("haste", "疯狂矿工", "GOLDEN_PICKAXE",
                 "全队永久获得急迫 I/II！",

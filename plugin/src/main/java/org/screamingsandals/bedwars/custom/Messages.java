@@ -141,6 +141,7 @@ public final class Messages {
     public static final String CHAT_START_ONLY = "§c对局开始后才能使用 /%command%。";
     public static final String TEAM_CHAT = "%level%§9§l[队伍] %team% §f%player%§7: §f%message%";
     public static final String ALL_CHAT = "%level%§b§l[全局] §f%player%§7: §f%message%";
+    public static final String LOBBY_CHAT = "%level%§f%player%§7: §f%message%";
     public static final String SHOUT_CHAT = "%level%§6§l[喊话] %team% §6%player%§7: §e%message%";
     public static final String SHOUT_COOLDOWN = "§c喊话冷却中，还需 %s% 秒。";
     public static final String CHEST_DEPOSITED = "§a已存入 §f%n% §a个物品到%name%。";
@@ -177,6 +178,7 @@ public final class Messages {
     public static final String SHOP_JUMP_POTION_LORE = "§9跳跃提升 V（45 秒）";
     public static final String SHOP_INVISIBILITY_POTION_LORE = "§9隐身（30 秒）";
     public static final String SHOP_SHEARS_LORE = "§7永久保留，死亡不丢失";
+    public static final String SHOP_SHIELD_LORE = "§7永久保留，死亡不丢失";
     public static final String SHOP_PERMANENT_ARMOR_LORE = "§7永久保留，死亡不丢失";
 
     public static String fmt(String template, String... pairs) {

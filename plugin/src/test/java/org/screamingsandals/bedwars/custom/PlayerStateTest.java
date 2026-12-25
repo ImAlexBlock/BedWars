@@ -52,7 +52,7 @@ class PlayerStateTest {
         assertEquals(27, ReconnectMenu.SIZE);
         assertEquals(11, ReconnectMenu.REJOIN_SLOT);
         assertEquals(15, ReconnectMenu.REMATCH_SLOT);
-        assertEquals(4_000L, GameplayListener.NATURAL_REGEN_INTERVAL_MILLIS);
+        assertEquals(2_500L, GameplayListener.NATURAL_REGEN_INTERVAL_MILLIS);
         assertEquals(1.0, GameplayListener.NATURAL_REGEN_AMOUNT);
     }
 }

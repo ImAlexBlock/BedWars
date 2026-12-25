@@ -13,14 +13,14 @@ class UpgradeCatalogTest {
     void upgradeCostsMatchSmallAndBigMode() {
         UpgradeCatalog.Upgrade sharpness = UpgradeCatalog.Upgrade.SHARPNESS;
         assertEquals(1, sharpness.maxLevel());
-        assertEquals(4, sharpness.cost(1, false));
-        assertEquals(8, sharpness.cost(1, true));
+        assertEquals(6, sharpness.cost(1, false));
+        assertEquals(12, sharpness.cost(1, true));
 
         UpgradeCatalog.Upgrade protection = UpgradeCatalog.Upgrade.PROTECTION;
         assertEquals(4, protection.maxLevel());
-        assertArrayEquals(new int[]{2, 4, 8, 16},
+        assertArrayEquals(new int[]{2, 4, 6, 12},
                 costs(protection, false, protection.maxLevel()));
-        assertArrayEquals(new int[]{5, 10, 20, 30},
+        assertArrayEquals(new int[]{3, 6, 10, 16},
                 costs(protection, true, protection.maxLevel()));
 
         UpgradeCatalog.Upgrade haste = UpgradeCatalog.Upgrade.HASTE;
